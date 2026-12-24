@@ -1,3 +1,4 @@
+import { openCards } from './open'
 import AxeBuilder from '@axe-core/playwright'
 import { type Page, expect, test } from '@playwright/test'
 import { PALETTES } from '../src/lib/themes'
@@ -8,22 +9,45 @@ const WEATHER = { current: { temperature_2m: 24.4, apparent_temperature: 26, wea
 test.beforeEach(async ({ page }) => {
   await page.route('https://api.open-meteo.com/**', (route) => route.fulfill({ json: WEATHER }))
   await page.goto('/newtab.html')
+  await openCards(page)
   await expect(page.getByRole('heading', { name: 'Folders' })).toBeVisible()
 })
 
-/** Folders are tabs; choosing one shows its links in the panel below. */
-const openFolder = (page: Page, name: string) => page.getByRole('region', { name: 'Folders' }).getByRole('button', { name: new RegExp(`^${name}\\b`) }).click()
+const folderName = (page: Page) => page.getByRole('region', { name: 'Folders' }).locator('[data-folder-name]')
 
-test('the first folder is shown and choosing another switches the panel', async ({ page }) => {
-  const folders = page.getByRole('region', { name: 'Folders' })
-  await expect(folders.getByRole('button', { name: /^Bookmarks bar/ })).toHaveAttribute('aria-current', 'true')
+/** One folder shows at a time; step right until the wanted one is up. */
+async function openFolder(page: Page, name: string) {
+  for (let i = 0; i < 20; i++) {
+    if ((await folderName(page).textContent())?.trim() === name) return
+    await page.getByRole('button', { name: 'Next folder' }).click()
+  }
+  throw new Error(`No folder called ${name}`)
+}
+
+/** Every folder name, in the order the arrows visit them. */
+async function allFolders(page: Page) {
+  const names: string[] = []
+  for (;;) {
+    const name = (await folderName(page).textContent())!.trim()
+    if (names.includes(name)) return names
+    names.push(name)
+    await page.getByRole('button', { name: 'Next folder' }).click()
+  }
+}
+
+test('one folder shows at a time and the arrows move between them', async ({ page }) => {
+  await expect(folderName(page)).toHaveText('Bookmarks bar')
   await expect(page.getByRole('link', { name: 'Hacker News' })).toBeVisible()
-  const link = page.getByRole('link', { name: 'Use The Index, Luke' })
-  await expect(link).toHaveCount(0)
-  await openFolder(page, 'Databases')
-  await expect(folders.getByRole('button', { name: /^Databases/ })).toHaveAttribute('aria-current', 'true')
-  await expect(link.first()).toHaveAttribute('href', 'https://use-the-index-luke.com/')
+  await page.getByRole('button', { name: 'Next folder' }).click()
+  await expect(folderName(page)).not.toHaveText('Bookmarks bar')
   await expect(page.getByRole('link', { name: 'Hacker News' })).toHaveCount(0)
+  await page.keyboard.press('ArrowLeft')
+  await expect(folderName(page)).toHaveText('Bookmarks bar')
+  // Going left from the first folder wraps round to the last.
+  await page.getByRole('button', { name: 'Previous folder' }).click()
+  await expect(folderName(page)).not.toHaveText('Bookmarks bar')
+  await openFolder(page, 'Databases')
+  await expect(page.getByRole('link', { name: 'Use The Index, Luke' }).first()).toHaveAttribute('href', 'https://use-the-index-luke.com/')
 })
 
 test('the home page fits the window without scrolling', async ({ page }) => {
@@ -37,6 +61,7 @@ test('links open in a new tab unless that is switched off', async ({ page }) => 
   const link = page.getByRole('link', { name: 'Use The Index, Luke' }).first()
   await expect(link).toHaveAttribute('target', '_blank')
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await unfold(page, 'Home page')
   await page.getByRole('switch', { name: 'Open links in a new tab' }).click()
   // The folder is still open when we come back.
   await page.getByRole('button', { name: 'Home', exact: true }).click()
@@ -44,7 +69,42 @@ test('links open in a new tab unless that is switched off', async ({ page }) => 
 })
 
 test('same-named folders are shown once', async ({ page }) => {
-  await expect(page.locator('[data-folder-name]', { hasText: 'Bookmarks bar' })).toHaveCount(1)
+  expect((await allFolders(page)).filter((n) => n === 'Bookmarks bar')).toHaveLength(1)
+})
+
+test('a bookmark can be added by hand into the open folder', async ({ page }) => {
+  await openFolder(page, 'Cooking')
+  await page.getByRole('button', { name: 'Add bookmark' }).click()
+  const form = page.getByRole('form', { name: 'Add bookmark' })
+  await form.getByRole('textbox', { name: 'Address' }).fill('javascript:alert(1)')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form.getByRole('alert')).toBeVisible()
+  await form.getByRole('textbox', { name: 'Address' }).fill('example.org/soup')
+  await form.getByRole('textbox', { name: 'Name' }).fill('Soup night')
+  await page.keyboard.press('Enter')
+  const link = page.getByRole('link', { name: 'Soup night', exact: true })
+  await expect(link).toHaveAttribute('href', 'https://example.org/soup')
+  await page.reload()
+  await openCards(page)
+  await openFolder(page, 'Cooking')
+  await expect(link).toBeVisible()
+})
+
+test('the wardrobe tries looks on and can put back what you had', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const wardrobe = page.getByRole('region', { name: 'Wardrobe' })
+  const html = page.locator('html')
+  await expect(wardrobe.locator('[data-look]')).toHaveText('Winter Snow')
+  await wardrobe.getByRole('button', { name: 'Next colour' }).click()
+  await expect(html).toHaveAttribute('data-palette', 'black')
+  await wardrobe.getByRole('button', { name: 'Quiet Pines' }).click()
+  await expect(html).toHaveAttribute('data-palette', 'pines')
+  await wardrobe.getByRole('button', { name: 'Put back what I had' }).click()
+  await expect(html).toHaveAttribute('data-palette', 'winter')
+  await wardrobe.getByRole('button', { name: 'Next: light or dark' }).click()
+  await wardrobe.getByRole('button', { name: 'Next: backdrop' }).click()
+  await wardrobe.getByRole('button', { name: 'Done, show me' }).click()
+  await expect(page.getByRole('heading', { name: 'Folders' })).toBeVisible()
 })
 
 test('there is no Right now panel', async ({ page }) => {
@@ -58,6 +118,26 @@ test('the Organise tab is gone', async ({ page }) => {
 test('there is no Tasks page any more', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Tasks', exact: true })).toHaveCount(0)
 })
+
+/** Settings cards are folded until asked for. */
+const unfold = (page: Page, title: string) => page.locator('summary', { hasText: title }).click()
+
+/** The wardrobe shows one choice at a time; flip on until the wanted one is showing. */
+async function wear(page: Page, step: 'Colour' | 'Light or dark', name: string) {
+  const wardrobe = page.getByRole('region', { name: 'Wardrobe' })
+  await wardrobe.getByRole('button', { name: new RegExp(`\\. ${step}$`) }).click()
+  const look = wardrobe.locator('[data-look]')
+  // Every colour has its own dot, which is quicker than flipping through them all.
+  if (step === 'Colour') await wardrobe.getByRole('button', { name, exact: true }).click()
+  for (let i = 0; i < 50 && (await look.textContent()) !== name; i++) {
+    const now = (await look.textContent())!
+    await wardrobe.getByRole('button', { name: `Next ${step.toLowerCase()}` }).click()
+    await expect(look).not.toHaveText(now)
+  }
+  await expect(look).toHaveText(name)
+}
+
+const insight = (page: Page, step: string) => page.getByRole('navigation', { name: 'Insight steps' }).getByRole('button', { name: new RegExp(`\\. ${step}$`) }).click()
 
 const palette = (page: Page) => page.getByRole('combobox', { name: 'Search bookmarks or the web' })
 const results = (page: Page) => page.getByRole('listbox', { name: 'Results' }).getByRole('option')
@@ -87,6 +167,7 @@ test('opening a search result navigates and is logged', async ({ page }) => {
   await page.keyboard.press('Enter')
   await page.waitForURL('https://regex101.com/')
   await page.goto('/newtab.html')
+  await openCards(page)
   const events = await page.evaluate(() => JSON.parse(localStorage.getItem('homebase:events') ?? '[]'))
   expect(events.some((e: { type: string; url?: string; source?: string }) => e.type === 'open' && e.url === 'https://regex101.com/' && e.source === 'search')).toBe(true)
   expect(events.some((e: { type: string; query?: string }) => e.type === 'search' && e.query === 'regex101')).toBe(true)
@@ -101,6 +182,7 @@ test('the search bar can search the web as well as bookmarks', async ({ page }) 
 })
 
 test('the search bar is focused on load and typing in it opens search with that text', async ({ page }) => {
+  await page.reload()
   await expect(page.getByRole('textbox', { name: /Search \d+ bookmarks or the web/ })).toBeFocused()
   await page.keyboard.type('pizza')
   await expect(palette(page)).toHaveValue('pizza')
@@ -113,73 +195,44 @@ test('pinning adds a favourite that survives a reload', async ({ page }) => {
   const favourites = page.getByRole('region', { name: 'Favourites' })
   await expect(favourites.getByRole('link', { name: 'Excalidraw' })).toBeVisible()
   await page.reload()
+  await openCards(page)
   await expect(favourites.getByRole('link', { name: 'Excalidraw' })).toBeVisible()
   await favourites.getByRole('button', { name: 'Unpin Excalidraw' }).click()
   await expect(favourites.getByRole('link', { name: 'Excalidraw' })).toHaveCount(0)
 })
 
-test('folders can be moved between slots with the keyboard', async ({ page }) => {
-  const names = () => page.locator('[data-folder-name]').allTextContents()
-  const before = await names()
-  const handle = page.getByRole('region', { name: 'Folders' }).getByRole('button', { name: new RegExp(`^${before[0]}\\b`) })
-  await handle.focus()
-  // dnd-kit attaches its key listeners a tick after pick-up, so pace the keys like a person would.
-  await page.keyboard.press('Space', { delay: 50 })
-  await expect(handle).toHaveAttribute('aria-pressed', 'true')
-  await page.waitForTimeout(250)
-  await page.keyboard.press('ArrowRight', { delay: 50 })
-  // Drop only once the neighbouring slot is lit as the target, however slow the machine is.
-  await expect(page.locator('li.slot.ring-accent')).toHaveCount(1)
-  await page.keyboard.press('Space', { delay: 50 })
-  await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)])
-  await page.reload()
-  await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)])
-})
-
 test('a folder can be created, renamed and deleted, and deleting can be undone', async ({ page }) => {
-  const names = () => page.locator('[data-folder-name]').allTextContents()
   await page.getByRole('button', { name: 'New folder', exact: true }).click()
   await page.getByRole('textbox', { name: 'Name for the new folder' }).fill('Gaming')
   await page.keyboard.press('Enter')
-  await expect.poll(names).toContain('Gaming')
+  await expect(folderName(page)).toHaveText('Gaming')
   // Clicking the name itself edits it.
   await page.getByRole('button', { name: /^Folder name: Gaming/ }).click()
   await page.getByRole('textbox', { name: 'Folder name' }).fill('Games')
   await page.keyboard.press('Enter')
-  await expect.poll(names).toContain('Games')
+  await expect(folderName(page)).toHaveText('Games')
   await page.getByRole('button', { name: 'Delete Games' }).click()
-  await expect.poll(names).not.toContain('Games')
+  await expect(folderName(page)).not.toHaveText('Games')
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect.poll(names).toContain('Games')
+  await expect(folderName(page)).toHaveText('Games')
   // A folder with links asks first.
-  await page.getByRole('region', { name: 'Folders' }).getByRole('button', { name: /^Cooking/ }).click()
+  await openFolder(page, 'Cooking')
   await page.getByRole('button', { name: 'Delete Cooking' }).click()
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
-  await expect.poll(names).toContain('Cooking')
+  await expect(folderName(page)).toHaveText('Cooking')
 })
 
-test('weather and the time at the chosen place show beside the date', async ({ page }) => {
+test('the weather at the chosen place shows beside the date', async ({ page }) => {
   const chip = page.getByLabel(/North Lakes: 24 degrees, Partly cloudy, high 27, low 18/)
   await expect(chip).toBeVisible()
   await expect(chip).toContainText('North Lakes')
   // Off means off: no chip.
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await unfold(page, 'Home page')
   await page.getByRole('switch', { name: /^Weather/ }).click()
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(page.getByLabel(/North Lakes: 24 degrees/)).toHaveCount(0)
-})
-
-test('the scratchpad saves as you type and is there next time', async ({ page }) => {
-  const note = page.getByRole('textbox', { name: 'Scratchpad' })
-  await note.fill('Email the supervisor about week 4')
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
-  await page.reload()
-  await expect(page.getByRole('textbox', { name: 'Scratchpad' })).toHaveValue('Email the supervisor about week 4')
-  // Typing a slash into it is just a slash, not the search shortcut.
-  await page.getByRole('textbox', { name: 'Scratchpad' }).press('End')
-  await page.keyboard.type(' and/or')
-  await expect(palette(page)).toHaveCount(0)
 })
 
 test('recent tabs are listed and can be reopened', async ({ page }) => {
@@ -191,7 +244,7 @@ test('recent tabs are listed and can be reopened', async ({ page }) => {
 test('folder links can be sorted by most used, with the busiest tagged', async ({ page }) => {
   await openFolder(page, 'Dev')
   const panel = page.getByRole('region', { name: 'Dev', exact: true })
-  const titles = () => panel.locator('li a span.truncate').allTextContents()
+  const titles = () => panel.locator('li a [data-title]').allTextContents()
   const saved = await titles()
   await panel.getByRole('combobox', { name: 'Sort links' }).selectOption('used')
   expect(await titles()).not.toEqual(saved)
@@ -221,18 +274,22 @@ test('open all asks before opening a big folder', async ({ page }) => {
 
 test('theme can be forced dark and insights show what you use most and least', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('radio', { name: 'dark' }).click()
+  await wear(page, 'Light or dark', 'Dark')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.getByRole('button', { name: 'Insights', exact: true }).click()
+  await insight(page, 'Over time')
   await expect(page.getByRole('img', { name: /opened per day/ })).toBeVisible()
   await expect(page.locator('.recharts-bar-rectangle').first()).toBeVisible()
+  await insight(page, 'At a glance')
   await expect(page.getByText('Never opened', { exact: true })).toBeVisible()
   // Most used ranks by the chosen range; least used lists what was never opened.
+  await insight(page, 'Most used')
   const most = page.getByRole('region', { name: 'Most used' })
   await expect(most.getByRole('link').first()).toContainText('opens')
   await most.getByRole('radio', { name: '7 days' }).click()
   await expect(most.getByRole('radio', { name: '7 days' })).toBeChecked()
   expect(await most.getByRole('link').count()).toBeGreaterThan(0)
+  await insight(page, 'Gathering dust')
   const least = page.getByRole('region', { name: 'Least used' })
   await expect(least).toContainText('never opened')
   await expect(least.getByRole('link').first()).toContainText('saved')
@@ -242,6 +299,7 @@ test('follows the system colour scheme by default', async ({ browser }) => {
   const context = await browser.newContext({ colorScheme: 'dark' })
   const page = await context.newPage()
   await page.goto('/newtab.html')
+  await openCards(page)
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await context.close()
 })
@@ -250,6 +308,7 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`no accessibility violations on any view (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
     await page.reload()
+    await openCards(page)
     for (const view of ['Home', 'Insights', 'Settings']) {
       await page.getByRole('button', { name: view, exact: true }).click()
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -266,6 +325,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
 test('stays fast with 5000 bookmarks', async ({ page }) => {
   await page.goto('/newtab.html?n=5000')
+  await openCards(page)
   await expect(page.getByRole('textbox', { name: 'Search 5,000 bookmarks' })).toBeVisible()
   // Virtualised folders keep the DOM small no matter how many bookmarks there are.
   expect(await page.locator('li a[href]').count()).toBeLessThan(2500)
@@ -288,6 +348,7 @@ test('a bookmark can be removed and the removal undone', async ({ page }) => {
   await expect(link).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: 'Search 57 bookmarks' })).toBeVisible()
   await page.reload()
+  await openCards(page)
   await expect(page.getByRole('heading', { name: 'Folders' })).toBeVisible()
   await expect(link).toHaveCount(0)
   await openFolder(page, 'Tools')
@@ -306,9 +367,12 @@ test('appearance settings change the page and survive a reload', async ({ page }
   const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
 
+  await unfold(page, 'Customise')
+  await unfold(page, 'Home page')
+
   // Theme changes are animated, so the new colours land a frame or two after the click.
-  await page.getByRole('radio', { name: 'Ocean' }).click()
-  await expect.poll(accent).toBe('#1d5fbf')
+  await wear(page, 'Colour', 'Sea View')
+  await expect.poll(accent).toBe(PALETTES.find((x) => x.id === 'seaview')!.light.accent)
   await page.getByRole('radio', { name: 'Accent #c02a4b' }).click()
   await expect.poll(accent).toBe('#c02a4b')
 
@@ -328,7 +392,9 @@ test('appearance settings change the page and survive a reload', async ({ page }
   await page.getByRole('switch', { name: 'Show favourites row' }).click()
 
   await page.reload()
+  await openCards(page)
   await page.getByRole('button', { name: 'Home', exact: true }).click()
+  await openCards(page)
   await expect(html).toHaveAttribute('data-bg', 'aurora')
   await expect(html).toHaveAttribute('data-cards', 'glass')
   expect(await accent()).toBe('#c02a4b')
@@ -338,7 +404,7 @@ test('appearance settings change the page and survive a reload', async ({ page }
   // Compact rows are shorter, and glass cards are translucent with a blur behind them.
   // offsetHeight is the laid-out height, unaffected by the entrance animation's scaling.
   await openFolder(page, 'Bookmarks bar')
-  expect(await page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Hacker News', exact: true }) }).evaluate((el) => (el as HTMLElement).offsetHeight)).toBe(28)
+  expect(await page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Hacker News', exact: true }) }).evaluate((el) => (el as HTMLElement).offsetHeight)).toBe(72)
   await openFolder(page, 'Databases')
   const card = page.getByRole('region', { name: 'Databases' })
   expect(await card.evaluate((el) => getComputedStyle(el).backdropFilter)).toContain('blur')
@@ -351,7 +417,10 @@ test('a background picture can be chosen and is kept on the device', async ({ pa
   await expect(page.locator('html')).toHaveAttribute('data-bg', 'image')
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg-image'))).toContain('data:image/jpeg')
   await page.reload()
+  await openCards(page)
   await expect(page.locator('html')).toHaveAttribute('data-bg', 'image')
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await unfold(page, 'Customise')
   await page.getByRole('button', { name: 'Remove picture' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-bg', 'glow')
   expect(await page.evaluate(() => localStorage.getItem('homebase:background-image'))).toBeNull()
@@ -365,6 +434,7 @@ for (const palette of PALETTES.map((p) => p.id)) {
       for (const background of ['gradient', 'aurora', 'stars']) {
         await page.evaluate((settings) => localStorage.setItem('homebase:settings', JSON.stringify(settings)), { theme, palette, background })
         await page.reload()
+        await openCards(page)
         await expect(page.getByRole('heading', { name: 'Folders' })).toBeVisible()
         const { violations } = await new AxeBuilder({ page }).analyze()
         expect(violations.map((v) => `${theme}/${background}: ${v.id} ${v.nodes[0]?.html.slice(0, 140)}`)).toEqual([])
@@ -372,3 +442,18 @@ for (const palette of PALETTES.map((p) => p.id)) {
     }
   })
 }
+
+test('bookmarks and recent pages stay hidden until asked for', async ({ page }) => {
+  await page.reload()
+  const recent = page.getByRole('region', { name: 'Pick up where you left off' })
+  await expect(page.locator('[data-folder-name]')).toHaveCount(0)
+  await expect(recent).toHaveCount(0)
+  const top = async () => (await page.getByRole('heading', { level: 1 }).boundingBox())!.y
+  const closedTop = await top()
+  await page.getByRole('button', { name: 'Show recent pages' }).click()
+  await expect.poll(top).toBeLessThan(closedTop - 20)
+  await expect(recent.getByRole('link')).toHaveCount(4)
+  await expect(page.locator('[data-folder-name]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Hide recent pages' }).click()
+  await expect(recent).toHaveCount(0)
+})

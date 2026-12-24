@@ -1,14 +1,22 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
-import { WaveIntro, introWanted } from './components/Waves'
+import { ThemeIntro, introWanted } from './components/Intro'
 import './index.css'
 import { trackPointer } from './lib/effects'
 import { applyAppearance } from './lib/theme'
 
+// A tab left open across an update asks for files that have since been renamed. Reload it, but
+// not repeatedly if something is really broken.
+window.addEventListener('vite:preloadError', (event) => {
+  if (Date.now() - Number(sessionStorage.getItem('homebase:reloaded')) < 10_000) return
+  sessionStorage.setItem('homebase:reloaded', String(Date.now()))
+  event.preventDefault()
+  location.reload()
+})
 applyAppearance()
 trackPointer()
-// The backdrop starts transparent and fades in once the opening waves are mostly through, so
+// The backdrop starts transparent and fades in once the opening animation is mostly through, so
 // it is the last thing to arrive. --intro is how long the content waits for them.
 const intro = introWanted()
 const root = document.documentElement
@@ -23,7 +31,7 @@ if (intro) {
 setTimeout(() => (root.dataset.ready = ''), intro ? 900 : 30)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {intro && <WaveIntro />}
+    {intro && <ThemeIntro />}
     <App />
   </StrictMode>,
 )

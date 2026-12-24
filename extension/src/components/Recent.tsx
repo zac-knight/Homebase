@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { isExtension } from '../lib/platform'
 import { type RecentItem, demoRecent, hasRecentAccess, loadRecent, reopen, requestRecentAccess } from '../lib/recent'
-import { Favicon, Icon } from './ui'
+import { Favicon, HideButton, Icon, wheelSideways } from './ui'
 
 function ago(ts: number): string {
   const minutes = Math.max(0, Math.round((Date.now() - ts) / 60_000))
@@ -13,7 +13,7 @@ function ago(ts: number): string {
 }
 
 /** Recently closed tabs and recent history. Asks for permission first, with a button, and says why. */
-export function Recent({ newTab, index = 0 }: { newTab: boolean; index?: number }) {
+export function Recent({ newTab, index = 0, onHide }: { newTab: boolean; index?: number; onHide: () => void }) {
   const [access, setAccess] = useState<boolean | null>(isExtension ? null : true)
   const [items, setItems] = useState<RecentItem[]>([])
 
@@ -36,11 +36,14 @@ export function Recent({ newTab, index = 0 }: { newTab: boolean; index?: number 
   }
 
   return (
-    <section aria-labelledby="recent-heading" style={{ '--i': index } as React.CSSProperties} className="enter surface rounded-2xl border border-line bg-card p-3.5">
-      <h2 id="recent-heading" className="mb-1.5 flex items-center gap-2 text-xs font-semibold tracking-wide text-muted uppercase">
+    <section aria-labelledby="recent-heading" style={{ '--i': index } as React.CSSProperties} className="enter surface flex min-h-0 flex-1 flex-col rounded-2xl border border-line bg-card p-3.5">
+      <div className="mb-1 flex h-9 shrink-0 items-center gap-2 border-b border-line text-xs font-semibold tracking-wide text-muted uppercase">
         <Icon name="history" className="size-3.5" />
-        Pick up where you left off
-      </h2>
+        <h2 id="recent-heading" className="mr-auto">Pick up where you left off</h2>
+        <span>
+          <HideButton label="Hide recent pages" onHide={onHide} />
+        </span>
+      </div>
       {access === false ? (
         <div className="text-sm">
           <p className="text-muted">See the tabs you closed and pages you visited lately, and reopen them in one click. Read on this device only.</p>
@@ -51,9 +54,9 @@ export function Recent({ newTab, index = 0 }: { newTab: boolean; index?: number 
       ) : items.length === 0 ? (
         <p className="text-sm text-muted">{access === null ? '' : 'Nothing recent yet.'}</p>
       ) : (
-        <ul className="-mx-2 max-h-[7.5rem] overflow-y-auto overscroll-contain">
+        <ul className="flex min-h-0 flex-1 items-start gap-1 overflow-x-auto overscroll-x-contain pb-1" onWheel={wheelSideways}>
           {items.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} className="w-24 shrink-0">
               <a
                 href={item.url}
                 onClick={(e) => {
@@ -61,11 +64,11 @@ export function Recent({ newTab, index = 0 }: { newTab: boolean; index?: number 
                   void reopen(item, newTab)
                 }}
                 title={item.title}
-                className="flex items-center gap-2.5 rounded-md px-2 py-1 text-sm hover:bg-hover"
+                className="flex flex-col items-center gap-1.5 rounded-xl px-1 py-2 hover:bg-hover"
               >
-                <Favicon url={item.url} />
-                <span className="min-w-0 flex-1 truncate">{item.title}</span>
-                <span className="shrink-0 text-xs text-muted">
+                <Favicon url={item.url} size={32} />
+                <span className="w-full truncate text-center text-xs">{item.title}</span>
+                <span className="text-[10px] whitespace-nowrap text-muted">
                   {item.kind === 'closed' ? 'Closed ' : ''}
                   {ago(item.ts)}
                 </span>

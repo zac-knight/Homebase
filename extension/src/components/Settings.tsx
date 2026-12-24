@@ -5,14 +5,14 @@ import { getEvents, getFavourites, getSettings } from '../lib/store'
 import { type SyncStatus, resetSyncState, runSync } from '../lib/sync'
 import type { Settings as SettingsType } from '../lib/types'
 import { Appearance } from './Appearance'
-import { Card, Toggle } from './ui'
+import { Section, Toggle } from './ui'
 
 const input = 'h-9 w-full rounded-lg border border-line bg-bg px-3 text-sm'
 const button = 'h-9 rounded-lg border border-line bg-card px-3 text-sm font-medium hover:bg-hover disabled:opacity-50'
 const primary = 'h-9 rounded-lg bg-accent px-3 text-sm font-medium text-accent-ink disabled:opacity-50'
 
 const PERMISSIONS = [
-  ['Bookmarks', 'Always on', 'To show your bookmarks on the new tab page, and to delete one when you press its remove button. Homebase never changes them on its own.'],
+  ['Bookmarks', 'Always on', 'To show your bookmarks on the new tab page, and to add, rename or delete them when you ask. Homebase never changes them on its own.'],
   ['Storage', 'Always on', 'To keep your settings, favourites and usage log on this device.'],
   ['Favicons', 'Always on', 'To show site icons from Chrome’s own cache, without contacting any website.'],
   ['Alarms', 'Always on', 'To run sync and link checks in the background when you have turned sync on.'],
@@ -100,10 +100,10 @@ export function Settings({ settings, onChange, onDataDeleted }: { settings: Sett
     })
 
   return (
-    <div className="columns-1 gap-4 xl:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid">
+    <div className="mx-auto flex max-w-3xl flex-col gap-3">
       <Appearance settings={settings} onChange={onChange} />
 
-      <Card title="Sync and smart features" aside="off by default">
+      <Section title="Sync and smart features" note="Off unless you turn it on">
         <Toggle label="Sync with a Homebase server" description="Sends your bookmark titles, URLs, folders and usage log to the server below, which adds search by meaning, suggested folders, dead link checks and question answering. Without it, everything stays on this device." checked={settings.syncEnabled} onChange={(syncEnabled) => onChange({ syncEnabled })} />
         {settings.syncEnabled && (
           <div className="space-y-3 border-t border-line pt-3">
@@ -144,9 +144,9 @@ export function Settings({ settings, onChange, onDataDeleted }: { settings: Sett
           <Toggle label="Capture page text when I bookmark a page" description={isExtension ? 'Copies the description and main text of the page you are on when you save it. Only sent anywhere if sync is on. Chrome will ask for permission to read pages.' : 'Available in the installed extension.'} disabled={!isExtension} checked={settings.capturePageText} onChange={(on) => requestThen({ permissions: ['scripting'], origins: ['<all_urls>'] }, { capturePageText: on }, on)} />
           <Toggle label="Use browsing history for Insights" description={isExtension ? 'Lets Insights count a bookmark as used if you visited it any other way. History is read on this device and never synced.' : 'Available in the installed extension.'} disabled={!isExtension} checked={settings.useHistory} onChange={(on) => requestThen({ permissions: ['history'] }, { useHistory: on }, on)} />
         </div>
-      </Card>
+      </Section>
 
-      <Card title="What Homebase can access, and why">
+      <Section title="Privacy" note="What Homebase can access, and why">
         <ul className="divide-y divide-line text-sm">
           {PERMISSIONS.map(([name, when, why]) => (
             <li key={name} className="py-2.5">
@@ -158,9 +158,9 @@ export function Settings({ settings, onChange, onDataDeleted }: { settings: Sett
             </li>
           ))}
         </ul>
-      </Card>
+      </Section>
 
-      <Card title="Your data">
+      <Section title="Your data" note="Export or delete">
         <p className="mb-3 text-sm text-muted">Export gives you one JSON file with everything Homebase holds{email ? ', including the server copy and its vectors' : ''}. Delete removes Homebase’s settings, favourites, usage log and captured text{email ? ', and your whole server account' : ''}. Your Chrome bookmarks themselves are not touched.</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={button} disabled={busy} onClick={exportAll}>Export everything</button>
@@ -173,7 +173,7 @@ export function Settings({ settings, onChange, onDataDeleted }: { settings: Sett
             <button type="button" className={`${button} text-danger`} onClick={() => setConfirmDelete(true)}>Delete everything</button>
           )}
         </div>
-      </Card>
+      </Section>
       <p role="status" className="min-h-5 text-sm text-danger">{notice}</p>
     </div>
   )

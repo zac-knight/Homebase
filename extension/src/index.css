@@ -104,10 +104,7 @@ body {
   --fav-spread: 0.1;
   --series-1: var(--accent);
 }
-/* The wave and glow layers are what make the pink feel loud, so they sit lower here. */
-:root[data-palette='aiml'] .waves {
-  opacity: 0.55;
-}
+/* The glow layers are what make the pink feel loud, so they sit lower here. */
 :root[data-palette='aiml'][data-bg='network'] body::after {
   opacity: 0.65;
 }
@@ -205,43 +202,155 @@ body::after {
     radial-gradient(44rem 26rem at 18% 12%, color-mix(in oklch, var(--accent) 20%, transparent), transparent 70%),
     radial-gradient(40rem 26rem at 86% 78%, color-mix(in oklch, var(--accent-2) 16%, transparent), transparent 70%);
 }
-/* Beach: sky, sun, sea and sand in bands: light blue, beige and white by day, the same hues deepened at night. */
+/* Winter stays in the blues: the colours derived from the accent barely turn, and the sky lightens
+   towards an icy horizon. */
+:root[data-palette='winter'] {
+  --spin-2: -14;
+  --spin-3: 10;
+  --spin-4: 16;
+  --spin-5: 12;
+  --fscale: 0.08;
+}
+:root[data-theme='dark'][data-palette='winter'] body {
+  background: linear-gradient(180deg, #021a38 0%, #04335f 55%, #0b5c94 100%) fixed;
+}
+
+/* Snow: two depths of flakes over a cold glow. Each repeats every 600px, so falling 600px loops without a seam. */
+[data-bg='snow'] body::before,
+[data-bg='snow'] body::after {
+  inset: -600px 0 0 0;
+  --flake: color-mix(in srgb, var(--accent) 45%, white);
+}
+[data-theme='dark'][data-bg='snow'] body::before,
+[data-theme='dark'][data-bg='snow'] body::after {
+  --flake: rgb(255 255 255 / 0.85);
+}
+[data-bg='snow'] body::before {
+  background-image:
+    radial-gradient(3px 3px at 40px 80px, var(--flake) 60%, transparent),
+    radial-gradient(2.5px 2.5px at 210px 260px, var(--flake) 60%, transparent),
+    radial-gradient(3.5px 3.5px at 130px 470px, var(--flake) 60%, transparent),
+    radial-gradient(2px 2px at 280px 150px, var(--flake) 60%, transparent),
+    radial-gradient(60rem 30rem at 50% 100%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%);
+  background-size: 300px 600px, 300px 600px, 300px 600px, 300px 300px, 100% 100%;
+}
+[data-bg='snow'] body::after {
+  opacity: 0.6;
+  background-image:
+    radial-gradient(1.6px 1.6px at 20px 30px, var(--flake) 60%, transparent),
+    radial-gradient(1.4px 1.4px at 110px 120px, var(--flake) 60%, transparent),
+    radial-gradient(1.6px 1.6px at 70px 210px, var(--flake) 60%, transparent),
+    radial-gradient(1.2px 1.2px at 160px 260px, var(--flake) 60%, transparent);
+  background-size: 200px 300px;
+}
+
+/* Beach: a moving sky, sea and shore (see Beach.tsx). Daytime in light mode, dusk in dark. */
 :root {
-  --sky-top: #cfe9f5;
-  --sky-low: #fbf6ea;
-  --sun: #ffffff;
-  --sea-far: #a9dcee;
-  --sea-near: #6fbcdc;
-  --sand-far: #f3e9d2;
-  --sand-near: #e8d9b8;
-  --foam: rgb(255 255 255 / 0.85);
+  --sky-top: #9fd4f2;
+  --sky-low: #fdf1dd;
+  --sun: #fffbe8;
+  --cloud: #ffffff;
+  --sea-far: #8fd0e6;
+  --sea-mid: #63b9da;
+  --sea-near: #3f9fc6;
+  --sand: #f0e2bd;
+  --foam: rgb(255 255 255 / 0.9);
 }
 :root[data-theme='dark'] {
-  --sky-top: #0a1824;
-  --sky-low: #2f4f66;
-  --sun: #e9dfc6;
-  --sea-far: #2c6682;
-  --sea-near: #11364a;
-  --sand-far: #6f654f;
-  --sand-near: #3b352a;
-  --foam: rgb(233 244 250 / 0.45);
+  --sky-top: #0a1230;
+  --sky-low: #8a4a62;
+  --sun: #ffb77a;
+  --cloud: #d696aa;
+  --sea-far: #2b4a70;
+  --sea-mid: #1b3a5c;
+  --sea-near: #102a45;
+  --sand: #4a3d33;
+  --foam: rgb(230 240 250 / 0.45);
 }
-[data-bg='beach'] body::before {
-  background:
-    radial-gradient(22rem 14rem at 50% 47%, color-mix(in srgb, var(--sun) 85%, transparent), transparent 70%),
-    linear-gradient(to bottom, transparent 0 46%, var(--foam) 46% 46.4%, transparent 46.4%),
-    linear-gradient(to bottom, var(--sky-top) 0, var(--sky-low) 46%, var(--sea-far) 46% 62%, var(--sea-near) 78%, var(--foam) 78% 78.6%, var(--sand-far) 78.6%, var(--sand-near));
+.beach {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--sky-top), var(--sky-low) 58%, var(--sea-far) 58%);
 }
-[data-bg='beach'] body::after {
-  /* Light glinting on the water. */
-  inset: 46% 0 22% 0;
-  background-image:
-    repeating-linear-gradient(to bottom, transparent 0 14px, color-mix(in srgb, white 30%, transparent) 14px 15px),
-    radial-gradient(40% 100% at 50% 0%, color-mix(in srgb, var(--sun) 40%, transparent), transparent 70%);
-  background-size: 100% 30px, 100% 100%;
-  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
-  mask-image: linear-gradient(to bottom, #000, transparent);
-  opacity: 0.55;
+.beach-sun {
+  position: absolute;
+  left: 72%;
+  top: 40%;
+  width: 9rem;
+  height: 9rem;
+  border-radius: 999px;
+  background: var(--sun);
+  box-shadow: 0 0 5rem 2rem color-mix(in srgb, var(--sun) 55%, transparent);
+  animation: beach-sun 9s ease-in-out infinite alternate;
+}
+.beach-cloud {
+  position: absolute;
+  left: 0;
+  width: 14rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background: var(--cloud);
+  filter: blur(3px);
+  opacity: 0.85;
+  animation: beach-drift 90s linear infinite;
+}
+:root[data-theme='dark'] .beach-cloud {
+  opacity: 0.3;
+}
+/* Two puffs on top make the bar read as a cloud. */
+.beach-cloud::before,
+.beach-cloud::after {
+  content: '';
+  position: absolute;
+  bottom: 30%;
+  border-radius: 999px;
+  background: inherit;
+}
+.beach-cloud::before { left: 16%; width: 5rem; height: 4rem; }
+.beach-cloud::after { left: 45%; width: 6.5rem; height: 5rem; }
+.beach-cloud-1 { top: 10%; }
+.beach-cloud-2 { top: 24%; transform: scale(0.7); animation-duration: 130s; animation-delay: -70s; }
+.beach-cloud-3 { top: 38%; animation-duration: 160s; animation-delay: -40s; }
+.beach-sea,
+.beach-shore svg {
+  position: absolute;
+  left: 0;
+  width: 200%;
+}
+.beach-sea { bottom: 0; animation: beach-swell 16s linear infinite; }
+.beach-sea-1 { height: 45%; fill: var(--sea-far); }
+.beach-sea-2 { height: 36%; fill: var(--sea-mid); animation-duration: 11s; animation-direction: reverse; }
+.beach-sea-3 { height: 27%; fill: var(--sea-near); animation-duration: 8s; }
+/* The last wave runs up the sand and draws back. */
+.beach-shore {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 17%;
+  animation: beach-wash 6s ease-in-out infinite alternate;
+}
+.beach-shore svg {
+  left: -1rem;
+  bottom: -2rem;
+  height: calc(100% + 2rem);
+  fill: var(--sand);
+  stroke: var(--foam);
+  stroke-width: 8;
+}
+@keyframes beach-swell { to { transform: translateX(-50%); } }
+@keyframes beach-drift { from { translate: -24rem 0; } to { translate: 100vw 0; } }
+@keyframes beach-sun { to { translate: 0 1.5rem; } }
+@keyframes beach-wash { to { transform: translateY(1.25rem); } }
+:root[data-motion='off'] .beach * { animation: none; }
+/* Standing still, the clouds are spread across the sky instead of stacked at the left. */
+:root[data-motion='off'] .beach-cloud-2 { translate: 72vw 0; }
+:root[data-motion='off'] .beach-cloud-3 { translate: 12vw 0; }
+@media (prefers-reduced-motion: reduce) {
+  .beach * { animation: none; }
+  .beach-cloud-2 { translate: 72vw 0; }
+  .beach-cloud-3 { translate: 12vw 0; }
 }
 :root {
   --psp-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1600' height='320' preserveAspectRatio='none' viewBox='0 0 1600 320'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%231d6c99' stop-opacity='0.34'/%3E%3Cstop offset='1' stop-color='%231d6c99' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 160 C 267 70, 533 70, 800 160 S 1333 250, 1600 160 L1600 320 L0 320 Z' fill='url(%23g)'/%3E%3Cpath d='M0 160 C 267 70, 533 70, 800 160 S 1333 250, 1600 160' fill='none' stroke='%231d6c99' stroke-opacity='0.2' stroke-width='1.5'/%3E%3C/svg%3E");
@@ -310,10 +419,12 @@ body::after {
 }
 
 /* ---- always-on polish ------------------------------------------------------------------- */
-/* Headline type picks up the theme: ink that warms into the accent. `color` stays the ink colour
-   (only the fill is transparent) so the text keeps a real, checkable colour. */
+/* Headline type picks up the theme: the accent, lightened or darkened towards the ink at the
+   ends so it never drifts to another hue. `color` stays the ink colour (only the fill is
+   transparent) so the text keeps a real, checkable colour. */
 .title-gradient {
-  background-image: linear-gradient(100deg, var(--ink) 0%, var(--ink) 30%, var(--accent) 55%, var(--accent-2) 75%, var(--ink) 100%);
+  --tint: color-mix(in oklab, var(--accent) 65%, var(--ink));
+  background-image: linear-gradient(100deg, var(--tint) 0%, var(--accent) 35%, var(--accent) 65%, var(--tint) 100%);
   background-size: 220% 100%;
   background-position: 30% 0;
   background-clip: text;
@@ -644,6 +755,11 @@ body::after {
     transform: translate3d(0, -44px, 0);
   }
 }
+@keyframes snow-fall {
+  to {
+    transform: translate3d(0, 600px, 0);
+  }
+}
 @keyframes pan-stars {
   to {
     transform: translate3d(0, -600px, 0);
@@ -661,7 +777,7 @@ body::after {
   }
 }
 
-/* Page load: the backdrop fades up first, then the rail slides in and the content settles into
+/* Page load: the backdrop fades up first, then the dock slides up and the content settles into
    place top to bottom. Plain ease-out, no overshoot, so it reads as one calm movement. */
 :root:not([data-motion='off']) body::before,
 :root:not([data-motion='off']) body::after {
@@ -681,33 +797,58 @@ body::after {
 @keyframes rail-in {
   from {
     opacity: 0;
-    transform: translate(var(--rail-x, -18px), var(--rail-y, 0px));
-  }
-}
-@keyframes waves-in {
-  from {
-    opacity: 0;
-    transform: translateY(2.5rem);
+    transform: translateY(18px);
   }
 }
 :root:not([data-motion='off']) .enter {
   animation: enter 0.85s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: calc(var(--intro, 0s) + min(var(--i, 0), 16) * 70ms);
 }
+/* The arrival: the greeting lands a word at a time, the search bar opens out from its middle,
+   and a soft light blooms behind them. */
+.hero-glow::before {
+  content: '';
+  position: absolute;
+  inset: -4rem -2rem;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in oklch, var(--accent) 16%, transparent), transparent);
+}
+:root:not([data-motion='off']) .hero-glow::before {
+  animation: bloom 1.8s ease-out var(--intro, 0s) backwards;
+}
+:root:not([data-motion='off']) .greet-word {
+  animation: greet 0.9s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--intro, 0s) + 0.15s + var(--w, 0) * 0.16s) backwards;
+}
+:root:not([data-motion='off']) .search-in {
+  animation: search-open 0.9s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--intro, 0s) + 0.5s) backwards;
+}
+@keyframes bloom {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes greet {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(0.45em) rotate(3deg);
+  }
+}
+@keyframes search-open {
+  from {
+    opacity: 0;
+    clip-path: inset(0 45% round 1.5rem);
+  }
+  to {
+    clip-path: inset(0 0 round 1.5rem);
+  }
+}
 :root:not([data-motion='off']) .rail-in {
   animation: rail-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) var(--intro, 0s) backwards;
 }
-:root:not([data-motion='off']) .waves {
-  animation: waves-in 1.6s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--intro, 0s) + 0.3s) backwards;
-}
-@media (max-width: 1023px) {
-  :root {
-    --rail-x: 0px;
-    --rail-y: 18px;
-  }
-}
-
-/* Opening waves: solid layers rise from the bottom, hold a beat, then the whole veil dissolves. */
+/* The opening: the theme's own animation over a clear screen, which then dissolves into the page. */
 .intro {
   position: fixed;
   inset: 0;
@@ -717,43 +858,26 @@ body::after {
   background: var(--bg);
   animation: intro-veil 2.1s cubic-bezier(0.45, 0, 0.25, 1) forwards;
 }
-.intro-layer {
-  position: absolute;
-  inset: 0;
-  animation: intro-rise 1.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+/* The scene's own layer sits behind the page; in here it has to sit on the veil. */
+.intro > * {
+  z-index: 0;
+  animation: intro-scene 1.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
-.intro-layer-2 {
-  animation-delay: 0.12s;
-}
-.intro-layer-3 {
-  animation-delay: 0.24s;
-}
-.intro .wave-1 {
-  --wave: color-mix(in oklch, var(--accent) 62%, var(--bg));
-  height: 96%;
-}
-.intro .wave-2 {
-  --wave: color-mix(in oklch, var(--accent-2) 55%, var(--bg));
-  height: 78%;
-}
-.intro .wave-3 {
-  --wave: color-mix(in oklch, var(--accent-3) 50%, var(--bg));
-  height: 58%;
-}
-@keyframes intro-rise {
+@keyframes intro-scene {
   from {
-    transform: translateY(105%);
+    opacity: 0;
+    transform: scale(1.18);
   }
 }
 @keyframes intro-veil {
   0%,
-  50% {
+  55% {
     opacity: 1;
     transform: none;
   }
   100% {
     opacity: 0;
-    transform: translateY(-3%) scale(1.03);
+    transform: scale(1.03);
   }
 }
 
@@ -815,7 +939,7 @@ body::after {
 :root:not([data-motion='off']) .star-on svg {
   animation: star-pop 0.45s ease-out;
 }
-.star-on {
+.star-on:not(.absolute) {
   position: relative;
 }
 :root:not([data-motion='off']) .star-on::after {
@@ -891,6 +1015,12 @@ body::after {
 }
 :root:not([data-motion='off'])[data-bg='network'] body::before {
   animation: net-drift 38s ease-in-out infinite alternate;
+}
+:root:not([data-motion='off'])[data-bg='snow'] body::before {
+  animation: snow-fall 26s linear infinite;
+}
+:root:not([data-motion='off'])[data-bg='snow'] body::after {
+  animation: snow-fall 48s linear infinite;
 }
 :root:not([data-motion='off'])[data-bg='stars'] body::before {
   animation: pan-stars 150s linear infinite;
@@ -1028,55 +1158,4 @@ body::after {
 :root:not([data-motion='off']) .row-in {
   animation: row-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: calc(var(--intro, 0s) + var(--row-base, 0s) + 0.1s + min(var(--r, 0), 14) * 32ms);
-}
-
-/* ---- waves ------------------------------------------------------------------------------ */
-/* Three layers of the same wave, each twice as wide as the screen and slid one wavelength, so the
-   loop has no seam. Only transform moves, so it stays on the compositor. */
-.waves {
-  position: fixed;
-  inset: auto 0 0 0;
-  z-index: -1;
-  height: min(46vh, 26rem);
-  overflow: hidden;
-  pointer-events: none;
-  mask-image: linear-gradient(to top, #000 35%, transparent);
-}
-.wave {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 200%;
-  height: 100%;
-  fill: var(--wave);
-  animation: wave-drift var(--wave-speed) linear infinite;
-}
-.wave-1 {
-  --wave: color-mix(in oklch, var(--accent) 16%, transparent);
-  --wave-speed: 34s;
-  height: 92%;
-}
-.wave-2 {
-  --wave: color-mix(in oklch, var(--accent-2) 15%, transparent);
-  --wave-speed: 26s;
-  height: 70%;
-  animation-direction: reverse;
-}
-.wave-3 {
-  --wave: color-mix(in oklch, var(--accent-3) 18%, transparent);
-  --wave-speed: 19s;
-  height: 48%;
-}
-@keyframes wave-drift {
-  to {
-    transform: translateX(-50%);
-  }
-}
-:root[data-motion='off'] .wave {
-  animation: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .wave {
-    animation: none;
-  }
 }

@@ -32,7 +32,7 @@ export interface Settings {
   palette: string
   /** Custom accent as #rrggbb, or null to use the theme's own. */
   accent: string | null
-  background: 'plain' | 'glow' | 'aurora' | 'gradient' | 'dots' | 'grid' | 'stars' | 'psp' | 'beach' | 'network' | 'image'
+  background: 'plain' | 'glow' | 'aurora' | 'gradient' | 'dots' | 'grid' | 'stars' | 'snow' | 'psp' | 'beach' | 'network' | 'live' | 'image'
   cardStyle: 'solid' | 'glass' | 'outline'
   radius: 'sharp' | 'rounded' | 'soft'
   font: 'classic' | 'modern' | 'editorial' | 'rounded' | 'mono'
@@ -45,8 +45,6 @@ export interface Settings {
   showFavourites: boolean
   /** "Pick up where you left off": recently closed tabs and recent history. Needs permission. */
   showRecent: boolean
-  /** A persistent scratchpad on the home page. */
-  showNote: boolean
   /** Current weather for one place, fetched from Open-Meteo. Off means no request is ever made. */
   weather: boolean
   weatherPlace: string
@@ -54,8 +52,6 @@ export interface Settings {
   weatherLon: number
   /** Order of the links inside a folder. */
   linkSort: 'saved' | 'used' | 'az'
-  /** Animated waves drifting along the bottom of the page. */
-  waves: boolean
   /** Open bookmarks in a new tab so this page stays where it is. */
   openInNewTab: boolean
   syncEnabled: boolean
@@ -63,16 +59,20 @@ export interface Settings {
   googleClientId: string
   capturePageText: boolean
   useHistory: boolean
+  /** Set once the winter theme has been switched on, so your own later choice is left alone. */
+  winterApplied: boolean
+  /** Likewise for each theme's own animation. */
+  liveApplied: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
-  palette: 'paper',
+  palette: 'winter',
   accent: null,
-  background: 'aurora',
+  background: 'live',
   cardStyle: 'glass',
   radius: 'rounded',
-  font: 'classic',
+  font: 'modern',
   motion: 'lively',
   density: 'comfortable',
   showGreeting: true,
@@ -80,17 +80,17 @@ export const DEFAULT_SETTINGS: Settings = {
   name: '',
   showFavourites: true,
   showRecent: true,
-  showNote: true,
   weather: true,
   weatherPlace: 'North Lakes',
   weatherLat: -27.2333,
   weatherLon: 153.0167,
   linkSort: 'saved',
-  waves: true,
   openInNewTab: true,
   syncEnabled: false,
   serverUrl: 'http://localhost:8000',
   googleClientId: '',
   capturePageText: false,
   useHistory: false,
+  winterApplied: true,
+  liveApplied: true,
 }

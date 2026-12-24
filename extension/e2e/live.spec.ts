@@ -1,3 +1,4 @@
+import { openCards } from './open'
 import { expect, test } from '@playwright/test'
 
 // Full-stack check: the page signs in to a real API, syncs, searches by meaning and asks a question.
@@ -16,7 +17,9 @@ test('syncs with a running server and uses its search and answers', async ({ pag
   }
   await page.setViewportSize({ width: 1360, height: 900 })
   await page.goto('/newtab.html')
+  await openCards(page)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.locator('summary', { hasText: 'Sync and smart features' }).click()
   await page.getByRole('switch', { name: 'Sync with a Homebase server' }).click()
   await page.getByLabel('Server address').fill(api!)
   await page.getByLabel('Email for development sign in').fill(`e2e-${Date.now()}@example.com`)
@@ -41,8 +44,11 @@ test('syncs with a running server and uses its search and answers', async ({ pag
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+
+  await page.locator('summary', { hasText: 'Sync and smart features' }).click()
   await page.getByRole('radio', { name: 'dark' }).click()
   await page.getByRole('button', { name: 'Insights', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Insight steps' }).getByRole('button', { name: /Folders and sites$/ }).click()
   await expect(page.getByText('Not checked yet')).toBeVisible()
   await page.waitForTimeout(300)
   await shot('insights', true)

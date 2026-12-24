@@ -61,7 +61,9 @@ export async function loadBookmarks(): Promise<Bookmark[]> {
     const gone = new Set(await kv.get<string[]>('demoFoldersGone', []))
     const names = await kv.get<Record<string, string>>('demoFolderNames', {})
     const titles = await kv.get<Record<string, string>>('demoBookmarkTitles', {})
-    return demoLibrary()
+    const moved = await kv.get<Record<string, FolderInfo>>('demoMoved', {})
+    return [...demoLibrary(), ...(await kv.get<Bookmark[]>('demoAdded', []))]
+      .map((b) => (moved[b.id] ? { ...b, folder: moved[b.id].name, folderId: moved[b.id].id, folderName: moved[b.id].name } : b))
       .filter((b) => !removed.has(b.id) && !gone.has(b.folderId))
       .map((b) => (names[b.folderId] ? { ...b, folderName: names[b.folderId] } : b))
       .map((b) => (titles[b.id] ? { ...b, title: titles[b.id] } : b))
@@ -90,6 +92,16 @@ export async function removeBookmark(bookmark: Bookmark): Promise<() => Promise<
   return async () => (await chrome.bookmarks.create({ parentId: node.parentId, index: node.index, title: node.title, url: node.url })).id
 }
 
+/** Saves a new bookmark at the end of a folder. */
+export async function createBookmark(folder: FolderInfo, title: string, url: string): Promise<void> {
+  if (!isExtension) {
+    const added: Bookmark = { id: `a-${crypto.randomUUID()}`, url, title, folder: folder.id === 'root' ? '' : folder.name, folderId: folder.id, folderName: folder.name, addedAt: Date.now() }
+    await kv.set('demoAdded', [...(await kv.get<Bookmark[]>('demoAdded', [])), added])
+    return
+  }
+  await chrome.bookmarks.create({ parentId: folder.id, title, url })
+}
+
 /** Renames a bookmark in the browser (the page it points to is unchanged). */
 export async function renameBookmark(bookmark: Bookmark, title: string): Promise<void> {
   if (!isExtension) {
@@ -97,6 +109,15 @@ export async function renameBookmark(bookmark: Bookmark, title: string): Promise
     return
   }
   await chrome.bookmarks.update(bookmark.id, { title })
+}
+
+/** Files a bookmark in another folder. */
+export async function moveBookmark(bookmark: Bookmark, folder: FolderInfo): Promise<void> {
+  if (!isExtension) {
+    await kv.set('demoMoved', { ...(await kv.get<Record<string, FolderInfo>>('demoMoved', {})), [bookmark.id]: folder })
+    return
+  }
+  await chrome.bookmarks.move(bookmark.id, { parentId: folder.id })
 }
 
 // ---- folders -----------------------------------------------------------------------------

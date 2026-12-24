@@ -1,11 +1,20 @@
+import { openCards } from './open'
 import { resolve } from 'node:path'
-import { type BrowserContext, chromium, expect, test } from '@playwright/test'
+import { type BrowserContext, type Page, chromium, expect, test } from '@playwright/test'
 
 // Loads the built extension into a real Chromium profile and exercises the chrome.* code paths
 // that demo mode cannot reach: the manifest, the service worker, the new tab override,
 // chrome.bookmarks, chrome.storage and the favicon endpoint.
 const dist = resolve(import.meta.dirname, '../dist')
 let context: BrowserContext
+
+/** One folder shows at a time; step right until the wanted one is up. */
+async function openFolder(page: Page, name: string) {
+  const shown = page.getByRole('region', { name: 'Folders' }).locator('[data-folder-name]')
+  await expect(shown).toBeVisible()
+  for (let i = 0; i < 20 && (await shown.textContent())?.trim() !== name; i++) await page.getByRole('button', { name: 'Next folder' }).click()
+  await expect(shown).toHaveText(name)
+}
 
 test.beforeAll(async () => {
   context = await chromium.launchPersistentContext('', {
@@ -30,10 +39,9 @@ test('installed extension shows real bookmarks on the new tab page', async () =>
 
   const page = await context.newPage()
   await page.goto('chrome://newtab')
+  await openCards(page)
   await expect(page).toHaveURL(`chrome-extension://${extensionId}/newtab.html`)
-  await expect(page.getByRole('button', { name: /^Reading list/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Bookmarks bar/ })).toBeVisible()
-  await page.getByRole('button', { name: /^Reading list/ }).click()
+  await openFolder(page, 'Reading list')
   const link = page.getByRole('link', { name: 'Example article', exact: true })
   await expect(link).toHaveAttribute('href', 'https://example.com/article?utm_source=x')
   await expect(link.locator('img')).toHaveAttribute('src', new RegExp(`^chrome-extension://${extensionId}/_favicon/`))
@@ -41,7 +49,7 @@ test('installed extension shows real bookmarks on the new tab page', async () =>
 
   // The page updates live when a bookmark is added elsewhere in the browser.
   await worker.evaluate(() => chrome.bookmarks.create({ parentId: '1', title: 'Added later', url: 'https://example.net/' }))
-  await page.getByRole('button', { name: /^Bookmarks bar/ }).click()
+  await openFolder(page, 'Bookmarks bar')
   await expect(page.getByRole('link', { name: 'Added later', exact: true })).toBeVisible()
 
   // Pinning persists through chrome.storage, and opening a link is logged there.
@@ -62,7 +70,8 @@ test('installed extension shows real bookmarks on the new tab page', async () =>
 
   // Removing a bookmark deletes it from Chrome itself; undo puts it back in the same folder.
   await page.goto(`chrome-extension://${extensionId}/newtab.html`)
-  await page.getByRole('button', { name: /^Reading list/ }).click()
+  await openCards(page)
+  await openFolder(page, 'Reading list')
   const titles = () => worker.evaluate(async () => (await chrome.bookmarks.search({})).map((b) => b.title))
   await page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Example article', exact: true }) }).first().hover()
   await page.getByRole('button', { name: 'Remove Example article' }).click()
