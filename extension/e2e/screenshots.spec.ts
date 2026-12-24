@@ -1,3 +1,4 @@
+import { openCards } from './open'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,6 +28,7 @@ async function seed(page: Page, settings: Record<string, unknown> = {}) {
 
 async function settle(page: Page, folder = 'Dev') {
   await page.goto('/newtab.html')
+  await openCards(page)
   await page.getByRole('region', { name: 'Folders' }).getByRole('button', { name: new RegExp(`^${folder}\\b`) }).click()
   await page.mouse.move(0, 0)
   await page.waitForTimeout(900) // entrance animations and colour transitions
@@ -56,12 +58,12 @@ test.describe('README pictures', () => {
   })
 
   const looks: [string, Record<string, unknown>][] = [
-    ['neon', { theme: 'dark', palette: 'neon', background: 'aurora', cardStyle: 'glass', radius: 'rounded', font: 'rounded', showClock: true }],
-    ['ocean', { theme: 'light', palette: 'ocean', background: 'gradient', cardStyle: 'glass', radius: 'rounded', font: 'modern' }],
-    ['sunset', { theme: 'dark', palette: 'sunset', background: 'dots', cardStyle: 'outline', radius: 'sharp', font: 'mono', density: 'compact' }],
-    ['blossom', { theme: 'light', palette: 'sakura', background: 'aurora', cardStyle: 'glass', radius: 'soft', font: 'editorial' }],
-    ['stargazer', { theme: 'dark', palette: 'cosmos', background: 'stars', cardStyle: 'glass', radius: 'rounded', font: 'rounded' }],
-    ['teahouse', { theme: 'light', palette: 'matcha', background: 'dots', cardStyle: 'outline', radius: 'sharp', font: 'editorial' }],
+    ['neon', { theme: 'dark', palette: 'morpheon', background: 'aurora', cardStyle: 'glass', radius: 'rounded', font: 'rounded', showClock: true }],
+    ['ocean', { theme: 'light', palette: 'seaview', background: 'gradient', cardStyle: 'glass', radius: 'rounded', font: 'modern' }],
+    ['sunset', { theme: 'dark', palette: 'sunnyday', background: 'dots', cardStyle: 'outline', radius: 'sharp', font: 'mono', density: 'compact' }],
+    ['blossom', { theme: 'light', palette: 'cherry', background: 'aurora', cardStyle: 'glass', radius: 'soft', font: 'editorial' }],
+    ['stargazer', { theme: 'dark', palette: 'blackhole', background: 'stars', cardStyle: 'glass', radius: 'rounded', font: 'rounded' }],
+    ['teahouse', { theme: 'light', palette: 'meadow', background: 'dots', cardStyle: 'outline', radius: 'sharp', font: 'editorial' }],
   ]
   for (const [name, settings] of looks) {
     test(`theme ${name}`, async ({ page }) => {
@@ -77,8 +79,9 @@ test.describe('README pictures', () => {
     mkdirSync(dir, { recursive: true })
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark', recordVideo: { dir, size: { width: 1280, height: 800 } } })
     const page = await context.newPage()
-    await seed(page, { theme: 'dark', palette: 'midnight', background: 'aurora', cardStyle: 'glass' })
+    await seed(page, { theme: 'dark', palette: 'night', background: 'aurora', cardStyle: 'glass' })
     await page.goto('/newtab.html')
+    await openCards(page)
     const folders = page.getByRole('region', { name: 'Folders' })
     await page.waitForTimeout(1400)
     for (const name of ['Databases', 'Dev', 'Machine learning']) {

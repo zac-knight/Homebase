@@ -1,10 +1,24 @@
 import { demoEvents, isExtension, kv, loadBookmarks } from './platform'
+import { PALETTES, styleFor } from './themes'
 import { DEFAULT_SETTINGS, type Settings, type UsageEvent } from './types'
 
 const MAX_EVENTS = 20_000
 
 export async function getSettings(): Promise<Settings> {
-  return { ...DEFAULT_SETTINGS, ...(await kv.get<Partial<Settings>>('settings', {})) }
+  const stored = await kv.get<Partial<Settings>>('settings', {})
+  // Switches an installed copy to the winter theme, once.
+  if (isExtension && !stored.winterApplied) {
+    Object.assign(stored, { ...styleFor('winter'), palette: 'winter', accent: null, winterApplied: true })
+    await kv.set('settings', stored)
+  }
+  // And to the theme's own animation, once.
+  if (isExtension && !stored.liveApplied) {
+    Object.assign(stored, { background: 'live', liveApplied: true })
+    await kv.set('settings', stored)
+  }
+  // A theme that no longer exists falls back to the default one.
+  if (stored.palette && !PALETTES.some((p) => p.id === stored.palette)) stored.palette = DEFAULT_SETTINGS.palette
+  return { ...DEFAULT_SETTINGS, ...stored }
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {

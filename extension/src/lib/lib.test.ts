@@ -1,3 +1,7 @@
+import { linksFor, period, plain, runTool, toolsFor } from './chat'
+import { fuse } from './find'
+import { propose, type Proposal } from './proposals'
+import { SCENES } from './scenes'
 import { describe, expect, it } from 'vitest'
 import { asUrl } from './platform'
 import { type RecentItem, mergeRecent } from './recent'
@@ -283,5 +287,114 @@ describe('link sorting', () => {
     expect(sortLinks(links, 'saved', counts).map((b) => b.id)).toEqual(['1', '2', '3'])
     expect(sortLinks(links, 'az', counts).map((b) => b.id)).toEqual(['2', '3', '1'])
     expect(sortLinks(links, 'used', counts).map((b) => b.id)).toEqual(['3', '1', '2'])
+  })
+})
+
+describe('theme animations', () => {
+  it('gives every theme its own', () => {
+    // Beach has its own drawn scene; every other theme has a canvas one.
+    const ids = PALETTES.map((p) => p.id).filter((id) => id !== 'beach')
+    expect(Object.keys(SCENES).sort()).toEqual(ids.sort())
+    // Draw each onto a recording canvas: no two may make the same marks.
+    const drawings = Object.values(SCENES).map((scene) => {
+      const marks: string[] = []
+      const gradient = { addColorStop: () => {} }
+      const c = new Proxy({} as Record<string | symbol, unknown>, {
+        get: (target, key) => target[key] ?? ((...args: unknown[]) => (marks.push(`${String(key)} ${args.join(',')}`), gradient)),
+      })
+      scene({ c: c as unknown as CanvasRenderingContext2D, w: 800, h: 600, t: 9, accent: '#ff0000', ink: '#ffffff' })
+      expect(marks.length).toBeGreaterThan(0)
+      return marks.join(';')
+    })
+    expect(new Set(drawings).size).toBe(ids.length)
+    expect(PALETTES).toHaveLength(29)
+  })
+})
+
+describe('chat assistant', () => {
+  const saved = (id: string, url: string, title: string) => ({ id, url, title, folder: 'Dev', folderId: 'dev', folderName: 'Dev', addedAt: 1 })
+  const bookmarks = [saved('1', 'https://doc.rust-lang.org/book/', 'The Rust Book'), saved('2', 'https://react.dev/', 'React'), saved('3', 'https://react.dev/', 'React again')]
+  const library = { bookmarks, events: [{ id: 'e', type: 'open' as const, url: 'https://react.dev/', ts: 1, hour: 1, dow: 1 }], index: buildIndex(bookmarks) }
+
+  it('shows markdown as ordinary words', () => {
+    expect(plain('- **[Rice](bbcgoodfood.com)** ')).toBe('- Rice')
+  })
+
+  const look = (name: string, args = {}) => runTool(name, args, library, 'words')
+  const ids = async (name: string, args = {}) => (await look(name, args)).links.map((b) => b.id)
+
+  it('looks things up without changing anything', async () => {
+    expect(await ids('search_bookmarks', { query: 'the rust programming guide' })).toContain('1')
+    expect(await ids('search_bookmarks', { query: 'ust' })).toEqual([])
+    expect(await ids('most_used')).toEqual(['2', '3'])
+    expect(await ids('never_opened')).toEqual(['1'])
+    expect((await look('find_duplicates')).result).toMatchObject({ pagesSavedMoreThanOnce: 1 })
+    expect(await ids('delete_bookmark', { id: '1' })).toEqual([])
+    expect(library.bookmarks).toHaveLength(3)
+  })
+
+  it('only suggests changes that are safe to approve', () => {
+    const folders = [{ id: 'dev', name: 'Dev' }, { id: 'r', name: 'Reading' }]
+    const move = propose('move', { id: '1', folder: 'reading' }, bookmarks, folders, [])
+    expect(move).toMatchObject({ to: 'Reading', toFolderId: 'r' })
+    expect(propose('move', { id: '1', folder: 'Nowhere' }, bookmarks, folders, [])).toContain('no folder')
+    expect(propose('rename', { id: '9', title: 'x' }, bookmarks, folders, [])).toContain('no bookmark')
+    // The only copy of a page can never be removed, and nor can both copies of a double.
+    expect(propose('remove', { id: '1' }, bookmarks, folders, [])).toContain('spare copy')
+    const first = propose('remove', { id: '2' }, bookmarks, folders, []) as Proposal
+    expect(first.kind).toBe('remove')
+    expect(propose('remove', { id: '3' }, bookmarks, folders, [first])).toContain('spare copy')
+  })
+
+  it('finds a bookmark named instead of given by id, but never guesses between two', () => {
+    const folders = [{ id: 'r', name: 'Reading' }]
+    const rename = (id: string) => propose('rename', { id, title: 'New' }, bookmarks, folders, [])
+    expect(rename('rust book')).toMatchObject({ bookmarkId: '1' })
+    expect(rename('react')).toContain('Several')
+    expect(rename('123')).toContain('no bookmark')
+    // Either copy of one page will do when removing a spare.
+    expect(propose('remove', { id: 'react' }, bookmarks, folders, [])).toMatchObject({ kind: 'remove', bookmarkId: '3' })
+  })
+
+  it('offers only the pages a reply names, and none when it says there are none', () => {
+    const [rust, react] = bookmarks
+    expect(linksFor('The Rust Book is the one.', [rust, react])).toEqual([rust])
+    expect(linksFor('You don’t have any bookmarks about knitting.', [rust, react])).toEqual([])
+    expect(linksFor('None of your bookmarks are yoga videos.', [rust, react])).toEqual([])
+    expect(linksFor('No gardening bookmarks found.', [rust, react])).toEqual([])
+    expect(linksFor('No yoga videos found in your bookmarks.', [rust, react])).toEqual([])
+    expect(linksFor('No need to worry, I found these.', [rust, react])).toEqual([rust, react])
+    expect(linksFor('Here is what I found.', [rust, react])).toEqual([rust, react])
+    expect(linksFor('Hello.', [{ ...rust, title: '' }, react])).toHaveLength(2)
+  })
+
+  it('only offers change tools when the question asks for a change', () => {
+    const names = (q: string) => toolsFor(q).map((t) => t.function.name)
+    expect(names('find my cooking links')).not.toContain('propose_move')
+    expect(names('tidy my unfiled bookmarks')).toContain('propose_move')
+    expect(names('change the title of my React bookmark')).toContain('propose_rename')
+  })
+
+  it('merges two ranked lists', () => {
+    const [a, b, c] = bookmarks
+    expect(fuse([[a, b], [b, c]]).map((x) => x.id)).toEqual(['2', '1', '3'])
+  })
+})
+
+describe('where was I', () => {
+  it('splits today from yesterday at midnight', () => {
+    const now = new Date(2026, 11, 25, 14, 0)
+    const midnight = new Date(2026, 11, 25).getTime()
+    expect(period('today', now)).toEqual([midnight, Infinity])
+    expect(period('yesterday', now)).toEqual([midnight - 86_400_000, midnight])
+  })
+
+  it('shows no recent pages unless it has been allowed to', async () => {
+    const off = await runTool('recent_activity', {}, { bookmarks: [], events: [], index: [] }, 'words')
+    expect(off.links).toEqual([])
+    expect(JSON.stringify(off.result)).toContain('not allowed')
+    const page = { id: '1', title: 'Kafka quickstart', url: 'https://kafka.apache.org/quickstart', ts: Date.now(), kind: 'open' as const }
+    const on = await runTool('recent_activity', { query: 'kafka' }, { bookmarks: [], events: [], index: [], activity: async () => [page] }, 'words')
+    expect(on.links.map((b) => b.url)).toEqual([page.url])
   })
 })

@@ -218,6 +218,8 @@ function LinkList({ items, empty, onOpen }: { items: Bookmark[]; empty: string; 
   )
 }
 
+const STEPS = ['At a glance', 'Most used', 'Gathering dust', 'Over time', 'Folders and sites']
+
 export function Insights({ bookmarks, events, settings, signedIn, onOpen }: { bookmarks: Bookmark[]; events: UsageEvent[]; settings: Settings; signedIn: boolean; onOpen: (b: Bookmark, source: string) => void }) {
   const [visited, setVisited] = useState<Set<string>>(new Set())
   const [server, setServer] = useState<ServerInsights | 'error' | null>(null)
@@ -243,25 +245,63 @@ export function Insights({ bookmarks, events, settings, signedIn, onOpen }: { bo
 
   const s = useMemo(() => computeInsights(bookmarks, events, new Date(), visited), [bookmarks, events, visited])
   const maxDomain = s.topDomains[0]?.bookmarks ?? 1
+  const [step, setStep] = useState(0)
+  const go = (by: number) => setStep((at) => (at + by + STEPS.length) % STEPS.length)
 
   return (
-    <div className="space-y-4">
+    <div
+      className="mx-auto max-w-3xl space-y-4"
+      // Bars follow the theme's colour.
+      style={{ '--series-1': 'var(--accent)' } as React.CSSProperties}
+      onKeyDown={(e) => {
+        if ((e.target as HTMLElement).getAttribute('role') === 'radio') return
+        if (e.key === 'ArrowLeft') go(-1)
+        else if (e.key === 'ArrowRight') go(1)
+      }}
+    >
+      <nav aria-label="Insight steps">
+        <ol className="flex flex-wrap justify-center gap-1.5">
+          {STEPS.map((label, i) => (
+            <li key={label}>
+              <button type="button" aria-current={i === step ? 'step' : undefined} onClick={() => setStep(i)} className={`h-9 rounded-full px-3.5 text-sm ${i === step ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:bg-hover hover:text-ink'}`}>
+                {i + 1}. {label}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <div key={step} className="pane-in space-y-4">
       {!isExtension && <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm">Demo mode: these charts are drawn from made-up sample activity, not real usage.</p>}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {step === 0 && (
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2">
         <Stat label="Opens logged" value={s.opens.toLocaleString()} note={`across ${s.total.toLocaleString()} bookmarks`} />
         <Stat label="Busiest hour" value={s.opens ? hourLabel(s.opensByHour.reduce((best, h) => (h.opens > best.opens ? h : best)).hour) : '–'} note="when you open the most links" />
         <Stat label="Never opened" value={pct(s.neverOpened.share)} note={`95% interval ${pct(s.neverOpened.ci[0])} to ${pct(s.neverOpened.ci[1])}`} />
         <Stat label="Exact duplicates" value={String(s.duplicates.reduce((n, g) => n + g.length - 1, 0))} note="same page saved more than once" />
       </div>
+      )}
+      {step === 1 && <MostUsed bookmarks={bookmarks} events={events} onOpen={(b) => onOpen(b, 'insights')} />}
+      {step === 2 && (
+        <>
+          <LeastUsed bookmarks={bookmarks} events={events} onOpen={(b) => onOpen(b, 'insights')} />
+      <Card title="Weekly digest">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div>
+            <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Consider archiving</h3>
+            <LinkList items={s.archive} empty="Nothing old and untouched. Tidy." onOpen={(b) => onOpen(b, 'digest')} />
+          </div>
+          <div>
+            <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Worth revisiting</h3>
+            <LinkList items={s.revisit} empty="Nothing has been neglected for long." onOpen={(b) => onOpen(b, 'digest')} />
+          </div>
+        </div>
+      </Card>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <MostUsed bookmarks={bookmarks} events={events} onOpen={(b) => onOpen(b, 'insights')} />
-        <LeastUsed bookmarks={bookmarks} events={events} onOpen={(b) => onOpen(b, 'insights')} />
-      </div>
-
-      <FolderUse bookmarks={bookmarks} events={events} />
-
-      <div className="grid gap-4 lg:grid-cols-2">
+        </>
+      )}
+      {step === 3 && (
+        <>
+      <div className="grid gap-4 ">
         <Card title="Links opened per day" aside="last 30 days">
           <OpensChart data={s.opensByDay} tickEvery={5} name="Bar chart of links opened per day over the last 30 days" />
         </Card>
@@ -270,6 +310,11 @@ export function Insights({ bookmarks, events, settings, signedIn, onOpen }: { bo
         </Card>
       </div>
 
+        </>
+      )}
+      {step === 4 && (
+        <>
+      <FolderUse bookmarks={bookmarks} events={events} />
       <Card title="Where your bookmarks live" aside="bookmarks per site">
         <ul className="space-y-2">
           {s.topDomains.map((d) => (
@@ -282,19 +327,6 @@ export function Insights({ bookmarks, events, settings, signedIn, onOpen }: { bo
             </li>
           ))}
         </ul>
-      </Card>
-
-      <Card title="Weekly digest">
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div>
-            <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Consider archiving</h3>
-            <LinkList items={s.archive} empty="Nothing old and untouched. Tidy." onOpen={(b) => onOpen(b, 'digest')} />
-          </div>
-          <div>
-            <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Worth revisiting</h3>
-            <LinkList items={s.revisit} empty="Nothing has been neglected for long." onOpen={(b) => onOpen(b, 'digest')} />
-          </div>
-        </div>
       </Card>
 
       <Card title="From your server" aside="link health">
@@ -319,6 +351,18 @@ export function Insights({ bookmarks, events, settings, signedIn, onOpen }: { bo
           </div>
         )}
       </Card>
+        </>
+      )}
+      </div>
+
+      <div className="flex items-center justify-center gap-2">
+        <button type="button" onClick={() => go(-1)} className="h-9 rounded-lg px-3 text-sm text-muted hover:bg-hover hover:text-ink">
+          Back
+        </button>
+        <button type="button" onClick={() => go(1)} className="h-9 rounded-lg bg-accent px-4 text-sm font-medium text-accent-ink">
+          Next: {STEPS[(step + 1) % STEPS.length].toLowerCase()}
+        </button>
+      </div>
     </div>
   )
 }

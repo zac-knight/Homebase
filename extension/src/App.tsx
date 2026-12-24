@@ -1,27 +1,29 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type Folder, FavouritesRow, FolderBrowser } from './components/Home'
 import { SearchPalette } from './components/SearchPalette'
-import { Icon, type IconName, Toast } from './components/ui'
-import { Note } from './components/Note'
+import { Icon, type IconName, Toast, ShutCard } from './components/ui'
 import { Recent } from './components/Recent'
 import { WeatherChip } from './components/Weather'
-import { Waves } from './components/Waves'
+import { Beach } from './components/Beach'
+import { LiveScene } from './components/LiveScene'
 import { getAuth } from './lib/api'
 import { withTransition } from './lib/effects'
-import { type FolderInfo, createFolder, deleteFolders, isRootFolder, loadBookmarks, loadFolders, onBookmarksChanged, openAllInGroup, removeBookmark, renameBookmark, renameFolder } from './lib/platform'
+import { type FolderInfo, createBookmark, createFolder, deleteFolders, isRootFolder, loadBookmarks, loadFolders, onBookmarksChanged, openAllInGroup, removeBookmark, renameBookmark, renameFolder } from './lib/platform'
 import { buildIndex } from './lib/search'
-import { assignSlots, moveToSlot } from './lib/slots'
+import { assignSlots } from './lib/slots'
 import { getEvents, getFavourites, getFolderOrder, getFolderSlots, getSettings, logEvent, saveSettings, setFavourites, setFolderSlots } from './lib/store'
 import { applyAppearance } from './lib/theme'
 import { DEFAULT_SETTINGS, type Bookmark, type Settings as SettingsType, type UsageEvent } from './lib/types'
 
 // Charts and settings are loaded on demand so the new tab page itself stays small and opens fast.
 const Insights = lazy(() => import('./components/Insights').then((m) => ({ default: m.Insights })))
+const Chat = lazy(() => import('./components/Chat').then((m) => ({ default: m.Chat })))
 const Settings = lazy(() => import('./components/Settings').then((m) => ({ default: m.Settings })))
 
-type View = 'home' | 'insights' | 'settings'
+type View = 'home' | 'chat' | 'insights' | 'settings'
 const VIEWS: { id: View; label: string; icon: IconName }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'chat', label: 'Chat', icon: 'chat' },
   { id: 'insights', label: 'Insights', icon: 'chart' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ]
@@ -39,19 +41,14 @@ interface Data {
 
 const viewFromHash = (): View => (VIEWS.find((v) => `#${v.id}` === location.hash)?.id ?? 'home')
 
-/** A small sun, sunset or moon to match the hour. */
-function timeGlyph(hour: number): IconName {
-  return hour < 5 || hour >= 21 ? 'moon' : hour >= 18 ? 'sunset' : 'sun'
-}
-
 function greeting(hour: number): string {
   return hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-function PageHeader({ title, note }: { title: string; note: string }) {
+function PageHeader({ title, note, centred = false }: { title: string; note: string; centred?: boolean }) {
   return (
-    <div className="mb-7 border-b border-line pt-2 pb-6">
-      <h1 className="title-gradient title-in pb-1 font-display text-5xl tracking-tight">{title}</h1>
+    <div className={`mb-5 ${centred ? 'mx-auto max-w-3xl text-center' : ''}`}>
+      <h1 className="title-gradient title-in pb-1 font-display text-3xl tracking-tight">{title}</h1>
       <p className="rise mt-1 text-[15px] text-muted">{note}</p>
     </div>
   )
@@ -76,11 +73,11 @@ function Nav({ view, onNavigate }: { view: View; onNavigate: (v: View) => void }
     return () => observer.disconnect()
   }, [view])
   return (
-    <nav ref={nav} aria-label="Sections" className="relative flex gap-1 lg:flex-col">
+    <nav ref={nav} aria-label="Sections" className="relative flex gap-1">
       {pill && <span aria-hidden="true" className="nav-pill absolute top-0 left-0 rounded-xl bg-accent" style={{ width: pill.width, height: pill.height, transform: `translate(${pill.left}px, ${pill.top}px)` }} />}
       {VIEWS.map((v) => (
-        <button key={v.id} type="button" aria-current={view === v.id ? 'page' : undefined} onClick={() => onNavigate(v.id)} className={`relative flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm lg:h-[60px] lg:w-[60px] lg:flex-col lg:justify-center lg:gap-1 lg:px-0 lg:text-[10.5px] ${view === v.id ? 'font-medium text-accent-ink' : 'text-muted hover:bg-hover hover:text-ink'}`}>
-          <Icon name={v.icon} className="size-4 lg:size-5" />
+        <button key={v.id} type="button" aria-current={view === v.id ? 'page' : undefined} onClick={() => onNavigate(v.id)} className={`relative flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-sm ${view === v.id ? 'font-medium text-accent-ink' : 'text-muted hover:bg-hover hover:text-ink'}`}>
+          <Icon name={v.icon} className="size-4" />
           {v.label}
         </button>
       ))}
@@ -97,6 +94,8 @@ export default function App() {
   const [data, setData] = useState<Data | null>(null)
   const [view, setView] = useState<View>(viewFromHash)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // Both home cards start closed, so a new tab shows nothing personal until asked.
+  const [opened, setOpened] = useState({ bookmarks: false, recent: false })
   const [seed, setSeed] = useState('')
   const [now] = useState(() => new Date())
   const [clock, setClock] = useState(() => new Date())
@@ -162,6 +161,8 @@ export default function App() {
     return [...map.values()].sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9) || a.name.localeCompare(b.name))
   }, [bookmarks, data?.folderList, data?.folderOrder])
   const slots = useMemo(() => assignSlots(folders.map((f) => f.id), data?.folderSlots ?? {}), [folders, data?.folderSlots])
+  // The order the arrows walk through: the same one folders were arranged in before.
+  const ordered = useMemo(() => [...folders].sort((a, b) => slots[a.id] - slots[b.id]), [folders, slots])
 
   const favourites = useMemo(() => {
     const byId = new Map((bookmarks ?? []).map((b) => [b.id, b]))
@@ -238,10 +239,16 @@ export default function App() {
     setData((d) => d && { ...d, bookmarks, folderList })
   }
 
-  async function addFolder(name: string, slot: number) {
+  async function addFolder(name: string) {
     const made = await createFolder(name)
-    saveSlots({ ...slots, [made.id]: slot })
+    // A new folder goes to the end of the line.
+    saveSlots({ ...slots, [made.id]: Math.max(-1, ...Object.values(slots)) + 1 })
     setOpenFolderId(made.id)
+    await refreshFolders()
+  }
+
+  async function addLink(folder: Folder, title: string, url: string) {
+    await createBookmark({ id: folder.id, name: folder.name }, title, url)
     await refreshFolders()
   }
 
@@ -270,6 +277,9 @@ export default function App() {
   }
 
   function navigate(next: View) {
+    // The bar sits above the search overlay, so using it closes search.
+    setPaletteOpen(false)
+    setSeed('')
     if (next === view) return
     history.replaceState(null, '', next === 'home' ? location.pathname + location.search : `#${next}`)
     withTransition('nav', () => {
@@ -282,51 +292,47 @@ export default function App() {
   const rowHeight = data.settings.density === 'compact' ? 28 : 34
   const listProps = { pinned, onOpen: open('folder'), onTogglePin: togglePin, onRemove: (b: Bookmark) => void remove(b), onRenameLink: (b: Bookmark, title: string) => void rename(b, title), rowHeight, newTab }
   const bookmarkFolders = (
-    <FolderBrowser folders={folders} slots={slots} {...listProps} selectedId={openFolderId ?? folders[0]?.id ?? ''} onSelect={setOpenFolderId} onMove={(id, slot) => saveSlots(moveToSlot(slots, id, slot))} onCreate={(name, slot) => void addFolder(name, slot)} onRename={(f, name) => void editFolder(f, name)} onDelete={(f) => void dropFolder(f)} openCounts={openCounts} linkSort={data.settings.linkSort} onSort={(linkSort) => changeSettings({ linkSort })} onOpenAll={(f, links) => openAll(f, links)} />
+    <FolderBrowser onHide={() => setOpened((o) => ({ ...o, bookmarks: false }))} folders={ordered} {...listProps} selectedId={openFolderId ?? ordered[0]?.id ?? ''} onSelect={setOpenFolderId} onCreate={(name) => void addFolder(name)} onAddLink={(f, title, url) => void addLink(f, title, url)} onRename={(f, name) => void editFolder(f, name)} onDelete={(f) => void dropFolder(f)} openCounts={openCounts} linkSort={data.settings.linkSort} onSort={(linkSort) => changeSettings({ linkSort })} onOpenAll={(f, links) => openAll(f, links)} />
   )
 
   return (
-    <div className="min-h-screen lg:pl-[104px]">
-      {data.settings.waves && <Waves />}
-      {/* A rail down the left edge on wide screens; a floating dock along the bottom on small ones. */}
-      <header className="rail-in surface fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-line bg-card p-1.5 shadow-soft lg:top-4 lg:bottom-4 lg:left-4 lg:translate-x-0 lg:flex-col lg:p-2">
-        <span aria-hidden="true" className="logo-mark hidden size-11 place-items-center rounded-xl bg-accent font-display text-xl text-accent-ink lg:grid">H</span>
+    <div className="min-h-screen">
+      {data.settings.background === 'live' ? <LiveScene palette={data.settings.palette} /> : data.settings.background === 'beach' && <Beach />}
+      {/* A floating dock along the bottom. */}
+      <header className="rail-in fixed bottom-3 left-1/2 z-[70] flex -translate-x-1/2 items-center rounded-2xl border border-line bg-card p-1.5 shadow-2xl">
         <span className="sr-only">Homebase</span>
-        <span aria-hidden="true" className="hidden h-px w-8 bg-line lg:block" />
         <Nav view={view} onNavigate={navigate} />
       </header>
 
       {/* The home view is exactly one screen tall on wide windows; the folder panel scrolls inside itself if it must. */}
-      <main className={`mx-auto max-w-[1400px] px-5 pt-6 pb-28 sm:px-8 lg:pt-8 ${view === 'home' ? 'lg:flex lg:h-dvh lg:flex-col lg:pb-8' : 'lg:pb-16'}`}>
+      <main className={`mx-auto max-w-[1400px] px-5 pt-6 pb-28 sm:px-8 lg:pt-4 ${view === 'home' ? 'lg:flex lg:h-dvh lg:flex-col lg:pb-20' : ''}`}>
         {view === 'home' && (
-          <div className="mx-auto flex w-full max-w-[88rem] flex-col gap-7 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-14 lg:pl-10 xl:pl-16">
-            {/* Search and favourites on the left; folders, and the links of the open one, on the right. */}
-            <div className="flex flex-col gap-6 lg:min-h-0 lg:justify-center lg:gap-8 lg:overflow-y-auto lg:pr-1">
-            <div className="relative isolate flex flex-col items-center gap-2 pt-2 text-center lg:items-start lg:pt-0 lg:text-left">
-              {/* The hour as a big, quiet shape behind the greeting: still, thin and low contrast. */}
-              <div aria-hidden="true" style={{ '--i': 1 } as React.CSSProperties} className="enter pointer-events-none absolute -top-28 right-2 -z-10 hidden lg:block xl:right-10">
-                <div className="absolute -inset-20 rounded-full" style={{ background: 'radial-gradient(closest-side, color-mix(in oklch, var(--accent) 20%, transparent), transparent)' }} />
-                <Icon name={timeGlyph(now.getHours())} className="relative size-80 text-accent opacity-40 [stroke-width:1.1px] [&_path]:[vector-effect:non-scaling-stroke]" />
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-                <p className="enter inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 text-xs font-medium tracking-wide text-muted uppercase">
-                  <Icon name={timeGlyph(now.getHours())} className="size-3.5 text-accent" />
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 lg:min-h-0 lg:flex-1">
+            {/* Greeting and search in the middle; recent tabs and the open folder share the row along the bottom. */}
+            <div className={`mx-auto flex w-full max-w-3xl flex-col gap-5 lg:flex-1 lg:justify-center lg:transition-[padding] lg:duration-500 motion-reduce:transition-none ${opened.bookmarks || opened.recent ? 'lg:pt-0' : 'lg:pt-[clamp(0px,calc(100dvh_-_31rem),9rem)]'}`}>
+            <div className="hero-glow relative isolate flex flex-col items-center gap-2 pt-2 text-center lg:pt-0">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <p className="enter text-sm text-muted">
                   {now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                 <WeatherChip settings={data.settings} />
                 {data.settings.showClock && <p className="enter text-sm text-muted tabular-nums">{clock.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</p>}
               </div>
               {/* The page always has one h1; it is visually hidden when the greeting is switched off. */}
-              <h1 style={{ '--i': 1 } as React.CSSProperties} className={data.settings.showGreeting ? 'title-gradient title-in pb-1 font-display text-5xl tracking-tight sm:text-6xl lg:text-6xl lg:leading-[1.05] xl:text-7xl' : 'sr-only'}>
-                {data.settings.showGreeting ? `${greeting(now.getHours())}${data.settings.name.trim() ? `, ${data.settings.name.trim()}` : ''}` : 'Homebase'}
+              <h1 className={data.settings.showGreeting ? 'pb-1 font-display text-5xl tracking-tight sm:text-6xl lg:leading-[1.05] xl:text-7xl' : 'sr-only'}>
+                {/* One span per word, so the greeting arrives a word at a time. */}
+                {(data.settings.showGreeting ? `${greeting(now.getHours())}${data.settings.name.trim() ? `, ${data.settings.name.trim()}` : ''}` : 'Homebase').split(' ').map((word, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && ' '}
+                    <span className="title-gradient greet-word inline-block pb-1" style={{ '--w': i } as React.CSSProperties}>
+                      {word}
+                    </span>
+                  </Fragment>
+                ))}
               </h1>
-              <p className="enter text-[15px] text-muted" style={{ '--i': 2 } as React.CSSProperties}>
-                {data.bookmarks.length.toLocaleString()} saved links in {folders.length} {folders.length === 1 ? 'folder' : 'folders'}
-                {favourites.length > 0 && `, ${favourites.length} pinned`}
-              </p>
             </div>
             {/* A real input, focused on load: that is what makes Chrome leave the address bar alone
                 on a new tab. Typing here opens the palette with the text carried over. */}
-            <label style={{ '--i': 3 } as React.CSSProperties} className="surface glow-ring glow-hover enter mx-auto flex h-14 w-full max-w-2xl shrink-0 lg:mx-0 lg:max-w-xl cursor-text items-center gap-3 rounded-2xl border border-line bg-card px-5 text-muted shadow-soft">
+            <label className="surface glow-ring glow-hover search-in flex h-14 w-full shrink-0 cursor-text items-center gap-3 rounded-2xl border border-line bg-card px-5 text-muted shadow-soft">
               <Icon name="search" />
               <input
                 ref={searchButton}
@@ -346,26 +352,43 @@ export default function App() {
               <kbd className="rounded border border-line px-1.5 py-0.5 text-[11px]">{navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl K'}</kbd>
             </label>
             {data.settings.showFavourites && <FavouritesRow favourites={favourites} onOpen={open('favourites')} onUnpin={togglePin} onReorder={(ids) => { setData({ ...data, favourites: ids }); void setFavourites(ids) }} newTab={newTab} />}
-            {(data.settings.showRecent || data.settings.showNote) && (
-              <div className="grid gap-4 xl:grid-cols-2">
-                {data.settings.showRecent && <Recent newTab={newTab} index={5} />}
-                {data.settings.showNote && <Note index={6} />}
-              </div>
-            )}
             </div>
-            {bookmarkFolders}
+            <div className={`mx-auto grid w-full max-w-3xl gap-4 lg:transition-[height] lg:duration-500 motion-reduce:transition-none ${opened.bookmarks || opened.recent ? 'lg:h-48' : 'lg:h-14'} lg:shrink-0 lg:grid-rows-[minmax(0,1fr)] lg:items-start ${data.settings.showRecent ? 'lg:grid-cols-2' : ''}`}>
+              <div className={`flex min-h-0 min-w-0 flex-col lg:order-2 ${opened.bookmarks ? 'lg:h-full' : ''}`}>
+                {opened.bookmarks ? bookmarkFolders : <ShutCard icon="folder" title="Bookmarks" label="Show bookmarks" onOpen={() => setOpened((o) => ({ ...o, bookmarks: true }))} />}
+              </div>
+              {data.settings.showRecent && (
+                <div className={`flex min-h-0 min-w-0 flex-col lg:order-1 ${opened.recent ? 'lg:h-full' : ''}`}>
+                  {opened.recent ? (
+                    <Recent newTab={newTab} index={5} onHide={() => setOpened((o) => ({ ...o, recent: false }))} />
+                  ) : (
+                    <ShutCard icon="history" title="Pick up where you left off" label="Show recent pages" onOpen={() => setOpened((o) => ({ ...o, recent: true }))} />
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
         <Suspense fallback={null}>
+        {view === 'chat' && (
+          <>
+            {/* Deliberately still: no entrance animation here. */}
+            <div className="mx-auto mb-5 max-w-3xl text-center">
+              <h1 className="title-gradient pb-1 font-display text-3xl tracking-tight">Chat</h1>
+              <p className="mt-1 text-[15px] text-muted">Find, tidy and pick up where you left off, by asking.</p>
+            </div>
+            <Chat library={{ bookmarks: data.bookmarks, events: data.events, index }} onOpen={open('chat')} onChanged={() => void refreshFolders()} newTab={newTab} />
+          </>
+        )}
         {view === 'insights' && (
           <>
-            <PageHeader title="Insights" note="How you use what you have saved." />
+            <PageHeader centred title="Insights" note="How you use what you have saved." />
             <Insights bookmarks={data.bookmarks} events={data.events} settings={data.settings} signedIn={data.signedIn} onOpen={(b, source) => open(source)(b)} />
           </>
         )}
         {view === 'settings' && (
           <>
-            <PageHeader title="Settings" note="Make it yours. Everything here is kept on this device unless you turn sync on." />
+            <PageHeader centred title="Settings" note="Make it yours. Everything here is kept on this device unless you turn sync on." />
             <Settings settings={data.settings} onChange={changeSettings} onDataDeleted={() => { applyAppearance(DEFAULT_SETTINGS); reload() }} />
           </>
         )}

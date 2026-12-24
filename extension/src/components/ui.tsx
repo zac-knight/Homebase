@@ -3,9 +3,10 @@ import { faviconUrl } from '../lib/platform'
 import type { Bookmark } from '../lib/types'
 import { domainOf } from '../lib/urls'
 
-export type IconName = 'trash' | 'folder' | 'search' | 'star' | 'grip' | 'chart' | 'settings' | 'home' | 'close' | 'spark' | 'code' | 'book' | 'database' | 'wrench' | 'plane' | 'cap' | 'pot' | 'bookmark' | 'check' | 'plus' | 'edit' | 'sun' | 'sunset' | 'moon' | 'cloud' | 'rain' | 'bolt' | 'snow' | 'partly' | 'history' | 'tabs' | 'sort'
+export type IconName = 'trash' | 'folder' | 'search' | 'star' | 'grip' | 'chart' | 'settings' | 'home' | 'close' | 'spark' | 'code' | 'book' | 'database' | 'wrench' | 'plane' | 'cap' | 'pot' | 'bookmark' | 'check' | 'plus' | 'edit' | 'sun' | 'sunset' | 'moon' | 'cloud' | 'rain' | 'bolt' | 'snow' | 'partly' | 'history' | 'tabs' | 'sort' | 'chat'
 
 const PATHS: Record<IconName, ReactNode> = {
+  chat: <path d="M4 5h16v11H9l-5 4V5Z" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   plus: <path d="M12 5v14M5 12h14" />,
   sun: <path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0-13v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17m10-10 1.4-1.4" />,
@@ -108,7 +109,7 @@ export function Card({ title, children, aside }: { title: string; children: Reac
   )
 }
 
-export function BookmarkRow({ bookmark, pinned, onOpen, onTogglePin, onRemove, onRename, height = 34, style, newTab = false, animateIn = false, badge }: { bookmark: Bookmark; pinned: boolean; onOpen: (b: Bookmark) => void; onTogglePin: (b: Bookmark) => void; onRemove: (b: Bookmark) => void; onRename?: (b: Bookmark, title: string) => void; height?: number; style?: React.CSSProperties; newTab?: boolean; /** Slide in with the folder's other links, in order. */ animateIn?: boolean; /** A small tag after the title, such as how often it is opened. */ badge?: string }) {
+export function BookmarkRow({ bookmark, pinned, onOpen, onTogglePin, onRemove, onRename, height = 34, style, newTab = false, animateIn = false, badge, tile = false }: { bookmark: Bookmark; pinned: boolean; onOpen: (b: Bookmark) => void; onTogglePin: (b: Bookmark) => void; onRemove: (b: Bookmark) => void; onRename?: (b: Bookmark, title: string) => void; height?: number; style?: React.CSSProperties; newTab?: boolean; /** Slide in with the folder's other links, in order. */ animateIn?: boolean; /** A small tag after the title, such as how often it is opened. */ badge?: string; /** Icon with the name underneath, instead of a line. */ tile?: boolean }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(bookmark.title)
   const done = useRef(false)
@@ -118,6 +119,60 @@ export function BookmarkRow({ bookmark, pinned, onOpen, onTogglePin, onRemove, o
     const title = draft.trim()
     if (save && title && title !== bookmark.title) onRename?.(bookmark, title)
     setEditing(false)
+  }
+  const startRename = () => { done.current = false; setDraft(bookmark.title); setEditing(true) }
+  if (tile) {
+    // The tile's tools sit in its corners and appear on hover or keyboard focus.
+    const corner = 'absolute grid size-6 place-items-center rounded-md bg-card text-muted hover:bg-hover'
+    const hidden = 'invisible group-focus-within:visible group-hover:visible'
+    return (
+      <li className={`group relative w-24 ${animateIn ? 'row-in' : ''}`} style={{ height, ...style }}>
+        {editing ? (
+          <div className="flex h-full flex-col items-center justify-center gap-1.5">
+            <Favicon url={bookmark.url} size={32} />
+            <input
+              autoFocus
+              aria-label="Bookmark name"
+              value={draft}
+              maxLength={200}
+              onChange={(e) => setDraft(e.target.value)}
+              onFocus={(e) => e.target.select()}
+              onKeyDown={(e) => {
+                e.stopPropagation()
+                if (e.key === 'Enter') finish(true)
+                else if (e.key === 'Escape') finish(false)
+              }}
+              onBlur={() => finish(true)}
+              className="h-7 w-full rounded-md border border-accent bg-card px-1.5 text-xs outline-none"
+            />
+          </div>
+        ) : (
+          <a
+            href={bookmark.url}
+            {...(newTab ? { target: '_blank', rel: 'noopener' } : {})}
+            title={badge ? `${bookmark.title} (${badge})` : bookmark.title}
+            onClick={() => onOpen(bookmark)}
+            onAuxClick={(e) => e.button === 1 && onOpen(bookmark)}
+            className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl px-1 hover:bg-hover"
+          >
+            <Favicon url={bookmark.url} size={32} />
+            <span data-title className="w-full truncate text-center text-xs">{bookmark.title}</span>
+            {badge && <span className="rounded-full bg-accent-soft px-1.5 text-[10px] text-ink tabular-nums">{badge}</span>}
+          </a>
+        )}
+        <button type="button" aria-pressed={pinned} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${bookmark.title}`} onClick={() => onTogglePin(bookmark)} className={`${corner} top-0 left-0 ${pinned ? 'star-on text-accent' : hidden}`}>
+          <Icon name="star" filled={pinned} className="size-3.5" />
+        </button>
+        <button type="button" aria-label={`Remove ${bookmark.title}`} onClick={() => onRemove(bookmark)} className={`${corner} ${hidden} top-0 right-0 hover:text-danger`}>
+          <Icon name="trash" className="size-3.5" />
+        </button>
+        {onRename && (
+          <button type="button" aria-label={`Rename ${bookmark.title}`} onClick={startRename} className={`${corner} ${hidden} top-7 right-0`}>
+            <Icon name="edit" className="size-3.5" />
+          </button>
+        )}
+      </li>
+    )
   }
   return (
     <li className={`group flex items-center gap-0.5 ${animateIn ? 'row-in' : ''}`} style={{ height, ...style }}>
@@ -188,7 +243,7 @@ export function BookmarkRow({ bookmark, pinned, onOpen, onTogglePin, onRemove, o
 /** Brief confirmation with an undo, shown after a bookmark is removed. */
 export function Toast({ message, actionLabel, onAction, onDismiss }: { message: string; actionLabel: string; onAction: () => void; onDismiss: () => void }) {
   return (
-    <div role="status" className="toast fixed bottom-24 left-1/2 lg:bottom-6 z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-line bg-card py-2 pr-2 pl-4 text-sm shadow-2xl">
+    <div role="status" className="toast fixed bottom-24 left-1/2 z-40 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-line bg-card py-2 pr-2 pl-4 text-sm shadow-2xl">
       <span className="truncate">{message}</span>
       <button type="button" onClick={onAction} className="h-8 shrink-0 rounded-lg bg-accent px-3 font-medium text-accent-ink">
         {actionLabel}
@@ -197,5 +252,44 @@ export function Toast({ message, actionLabel, onAction, onDismiss }: { message: 
         <Icon name="close" className="size-3.5" />
       </button>
     </div>
+  )
+}
+
+/** A settings card that stays folded until you want it. */
+export function Section({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
+  return (
+    <details className="surface group/section rounded-2xl border border-line bg-card">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl px-5 py-4 [&::-webkit-details-marker]:hidden">
+        <span className="font-semibold">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-muted">{note}</span>
+        <span aria-hidden="true" className="text-muted transition-transform group-open/section:rotate-90">›</span>
+      </summary>
+      <div className="px-5 pb-4">{children}</div>
+    </details>
+  )
+}
+
+/** Lets a mouse wheel scroll a sideways row. */
+export function wheelSideways(e: React.WheelEvent<HTMLElement>) {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY
+}
+
+/** A card that has not been opened yet: only its title shows. */
+export function ShutCard({ icon, title, label, onOpen }: { icon: 'folder' | 'history'; title: string; label: string; onOpen: () => void }) {
+  return (
+    <button type="button" aria-label={label} aria-expanded={false} onClick={onOpen} className="enter surface flex h-14 w-full items-center gap-2 rounded-2xl border border-line bg-card px-3.5 text-xs font-semibold tracking-wide text-muted uppercase hover:bg-hover hover:text-ink">
+      <Icon name={icon} className="size-3.5" />
+      {title}
+      <span className="ml-auto font-medium text-accent normal-case">Show</span>
+    </button>
+  )
+}
+
+/** Closes an open card again. Takes focus, since the button that opened the card has gone. */
+export function HideButton({ label, onHide }: { label: string; onHide: () => void }) {
+  return (
+    <button type="button" autoFocus aria-label={label} aria-expanded onClick={onHide} className="h-7 shrink-0 rounded-lg px-2 text-xs font-medium tracking-normal text-muted normal-case hover:bg-hover hover:text-ink">
+      Hide
+    </button>
   )
 }

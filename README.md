@@ -124,7 +124,7 @@ with pgvector, run `docker compose up --build` instead.
       <b>Folder tabs</b> with the links of the open folder below, pinned favourites, drag and drop, and one-click remove with undo<br><br>
       <b>Tasks</b>: a to-do list with due dates, kept on your device<br><br>
       <b>Command palette</b> on <kbd>⌘K</kbd>, <kbd>Ctrl K</kbd> or <kbd>/</kbd>, tolerant of typos<br><br>
-      <b>Looks</b>: themes, backgrounds, animated waves, card styles, typefaces and animations<br><br>
+      <b>Looks</b>: themes, backgrounds, card styles, typefaces and animations<br><br>
       <b>Insights</b> on what you use and ignore, including exact duplicates<br><br>
       <b>One screen</b>: the home page fits the window, so there is nothing to scroll
     </td>
