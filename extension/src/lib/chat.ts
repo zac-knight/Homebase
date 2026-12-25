@@ -1,7 +1,7 @@
 // The chat assistant: a model running on this computer (Ollama) that can look things up in your
 // bookmarks and suggest tidying. No tool changes anything: suggestions wait for the user.
 
-import { find, searchByWords, type SearchMode } from './find'
+import { find, searchByWords, wordsOf, type SearchMode } from './find'
 import { propose, type Proposal } from './proposals'
 import type { RecentItem } from './recent'
 import { buildIndex, type IndexedBookmark } from './search'
@@ -232,12 +232,24 @@ export function linksFor(reply: string, found: Bookmark[]): Bookmark[] {
   return SAYS_NONE.test(reply) ? [] : found
 }
 
+// A follow-up like "where was I?" must not inherit the last question's topic, so a topic filter on
+// recent pages is kept only when its words are in the question being asked.
+export function focus(tool: string, args: Record<string, unknown>, question: string): Record<string, unknown> {
+  if (tool !== 'recent_activity' || !args.query) return args
+  const asked = question.toLowerCase()
+  if (wordsOf(String(args.query)).some((w) => asked.includes(w))) return args
+  const rest = { ...args }
+  delete rest.query
+  return rest
+}
+
 /** Answers the latest question, letting the model call tools until it has what it needs. */
 export async function ask(turns: Turn[], library: Library, signal: AbortSignal, onText: (text: string) => void, { model = MODEL, search = SEARCH }: Options = {}): Promise<Turn> {
   // Only the last few exchanges go back, so a long chat does not crowd out the answer.
   const messages: Message[] = [{ role: 'system', content: SYSTEM }, ...turns.slice(-7).flatMap(({ role, content, trace }) => trace ?? [{ role, content }])]
   const asked = messages.length
-  const tools = toolsFor(turns.at(-1)?.content ?? '')
+  const question = turns.at(-1)?.content ?? ''
+  const tools = toolsFor(question)
   const links = new Map<string, Bookmark>()
   const steps: Step[] = []
   const proposals: Proposal[] = []
@@ -251,7 +263,8 @@ export async function ask(turns: Turn[], library: Library, signal: AbortSignal, 
     }
     messages.push(reply)
     for (const call of reply.tool_calls) {
-      const args = call.function.arguments ?? {}
+      // Changed on the call itself, so the model's own history shows what was really looked up.
+      const args = (call.function.arguments = focus(call.function.name, call.function.arguments ?? {}, question))
       // A model can name a tool it was not offered; that is refused here, not just left out.
       const offered = tools.some((t) => t.function.name === call.function.name)
       const outcome = await runTool(offered ? call.function.name : 'not_offered', args, library, search, proposals, signal)

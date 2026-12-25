@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ask, ChatError, MODEL, type Library, type Turn } from '../lib/chat'
+import { ask, ChatError, MODEL, plain, type Library, type Turn } from '../lib/chat'
 import { Suggestions } from './Suggestions'
 import { Working } from './Working'
 import { faviconUrl, openAllInGroup } from '../lib/platform'
@@ -7,6 +7,9 @@ import { activityAllowed, allowActivity, forgetActivity, loadActivity } from '..
 import type { Bookmark } from '../lib/types'
 
 const IDEAS = ['Where was I yesterday?', 'What do I use most?', 'Do I have any duplicate bookmarks?', 'Tidy my unfiled bookmarks into folders']
+
+/** While a reply is still arriving, its markdown is hidden too, a half-written link included. */
+const tidyPartial = (text: string) => plain(text.replace(/\[([^\]]*)(\]\([^)]*)?$/, '$1'))
 
 // The conversation lasts as long as the tab does: switching sections keeps it, nothing is saved.
 let kept: Turn[] = []
@@ -94,7 +97,7 @@ export function Chat({ library, onOpen, onChanged, newTab }: { library: Library;
         ))}
         {writing !== null && (
           <div className="surface rounded-2xl border border-line bg-card px-4 py-3 text-sm">
-            <p className={`break-words whitespace-pre-wrap ${writing ? '' : 'text-muted'}`}>{writing || 'Thinking…'}</p>
+            <p className={`break-words whitespace-pre-wrap ${writing ? '' : 'text-muted'}`}>{writing ? tidyPartial(writing) : 'Thinking…'}</p>
           </div>
         )}
       </div>
