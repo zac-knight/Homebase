@@ -1096,6 +1096,20 @@ body::after {
 :root[data-vt='nav'] main {
   view-transition-name: page;
 }
+/* The bar is a layer of its own, above the page. Left in the layer underneath, the incoming view
+   was painted over it until the change finished. It stays live, so only its highlight moves. */
+:root[data-vt='nav'] .dock {
+  view-transition-name: dock;
+}
+:root[data-vt='nav']::view-transition-group(dock) {
+  z-index: 1;
+}
+:root[data-vt='nav']::view-transition-old(dock) {
+  display: none;
+}
+:root[data-vt='nav']::view-transition-new(dock) {
+  animation: none;
+}
 :root[data-vt='nav']::view-transition-old(root) {
   display: none;
 }

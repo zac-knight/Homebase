@@ -299,13 +299,14 @@ export default function App() {
     <div className="min-h-screen">
       {data.settings.background === 'live' ? <LiveScene palette={data.settings.palette} /> : data.settings.background === 'beach' && <Beach />}
       {/* A floating dock along the bottom. */}
-      <header className="rail-in fixed bottom-3 left-1/2 z-[70] flex -translate-x-1/2 items-center rounded-2xl border border-line bg-card p-1.5 shadow-2xl">
+      <header className="dock rail-in fixed bottom-3 left-1/2 z-[70] flex -translate-x-1/2 items-center rounded-2xl border border-line bg-card p-1.5 shadow-2xl">
         <span className="sr-only">Homebase</span>
         <Nav view={view} onNavigate={navigate} />
       </header>
 
-      {/* The home view is exactly one screen tall on wide windows; the folder panel scrolls inside itself if it must. */}
-      <main className={`mx-auto max-w-[1400px] px-5 pt-6 pb-28 sm:px-8 lg:pt-4 ${view === 'home' ? 'lg:flex lg:h-dvh lg:flex-col lg:pb-20' : ''}`}>
+      {/* The home view is exactly one screen tall on wide windows; the folder panel scrolls inside itself if it must.
+          The other views start lower, so their headings have air above them; short windows get less of it. */}
+      <main className={`mx-auto max-w-[1400px] px-5 pb-28 sm:px-8 ${view === 'home' ? 'pt-6 lg:flex lg:h-dvh lg:flex-col lg:pt-4 lg:pb-20' : 'pt-[clamp(2.5rem,9vh,5.5rem)]'}`}>
         {view === 'home' && (
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 lg:min-h-0 lg:flex-1">
             {/* Greeting and search in the middle; recent tabs and the open folder share the row along the bottom. */}

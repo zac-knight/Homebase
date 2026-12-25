@@ -6,6 +6,8 @@ Written by `node eval/report.mjs` on 2026-12-25. To rerun the default setup: `np
 **Limits:** the library is the 58-page demo set plus two planted duplicates, the questions were written by
 the same author as the assistant, and each was asked once at temperature 0. The similarity cut-off was
 chosen on these same questions. Treat this as a regression check, not as proof of accuracy on a real library.
+Every question is asked in a fresh chat, so follow-ups are not tested. One follow-up fault was found by hand
+and fixed: “where was I?” searched for the previous question's topic.
 
 ## Models and search methods
 

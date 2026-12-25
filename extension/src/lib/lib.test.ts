@@ -1,4 +1,4 @@
-import { linksFor, period, plain, runTool, toolsFor } from './chat'
+import { focus, linksFor, period, plain, runTool, toolsFor } from './chat'
 import { fuse } from './find'
 import { propose, type Proposal } from './proposals'
 import { SCENES } from './scenes'
@@ -366,6 +366,12 @@ describe('chat assistant', () => {
     expect(linksFor('No need to worry, I found these.', [rust, react])).toEqual([rust, react])
     expect(linksFor('Here is what I found.', [rust, react])).toEqual([rust, react])
     expect(linksFor('Hello.', [{ ...rust, title: '' }, react])).toHaveLength(2)
+  })
+
+  it('does not carry the last topic into a new question about recent pages', () => {
+    expect(focus('recent_activity', { query: 'bread', when: 'week' }, 'Where was I?')).toEqual({ when: 'week' })
+    expect(focus('recent_activity', { query: 'Kubernetes' }, 'bring back the kubernetes page')).toEqual({ query: 'Kubernetes' })
+    expect(focus('search_bookmarks', { query: 'bread' }, 'only the recipes')).toEqual({ query: 'bread' })
   })
 
   it('only offers change tools when the question asks for a change', () => {

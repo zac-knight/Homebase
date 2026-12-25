@@ -457,3 +457,48 @@ test('bookmarks and recent pages stay hidden until asked for', async ({ page }) 
   await page.getByRole('button', { name: 'Hide recent pages' }).click()
   await expect(recent).toHaveCount(0)
 })
+
+/** The share of pixels that differ noticeably between two screenshots of the same size. */
+const changed = (page: Page, one: Buffer, two: Buffer) =>
+  page.evaluate(async (shots) => {
+    const [a, b] = await Promise.all(
+      shots.map(async (data) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
+        const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+        context.drawImage(image, 0, 0)
+        return context.getImageData(0, 0, image.width, image.height).data
+      }),
+    )
+    let count = 0
+    for (let i = 0; i < a!.length; i += 4) if (Math.abs(a![i]! - b![i]!) + Math.abs(a![i + 1]! - b![i + 1]!) + Math.abs(a![i + 2]! - b![i + 2]!) > 40) count++
+    return count / (a!.length / 4)
+  }, [one.toString('base64'), two.toString('base64')])
+
+test('the bar stays in front while one view changes to another', async ({ page }) => {
+  // Short enough that Settings reaches underneath the bar.
+  await page.setViewportSize({ width: 1000, height: 646 })
+  await expect(page.locator('.intro')).toHaveCount(0)
+  await page.waitForTimeout(1000)
+  await page.locator('header').getByRole('button', { name: 'Settings' }).click()
+  await page.waitForFunction(() => document.getAnimations().some((a) => (a.effect as KeyframeEffect).pseudoElement?.includes('view-transition-new(page)')))
+  // Freeze the change where the incoming view is nearly solid, and let the bar's highlight arrive.
+  const vt = (action: 'hold' | 'finish') =>
+    page.evaluate((action) => {
+      for (const a of document.getAnimations()) {
+        if (!(a.effect as KeyframeEffect).pseudoElement?.startsWith('::view-transition')) continue
+        if (action === 'finish') a.finish()
+        else {
+          a.pause()
+          a.currentTime = 450
+        }
+      }
+    }, action)
+  await vt('hold')
+  await page.waitForTimeout(700)
+  const box = (await page.locator('header').first().boundingBox())!
+  const inside = { x: box.x + 12, y: box.y + 12, width: box.width - 24, height: box.height - 24 }
+  const during = await page.screenshot({ clip: inside })
+  await vt('finish')
+  await page.waitForTimeout(700)
+  expect(await changed(page, during, await page.screenshot({ clip: inside }))).toBeLessThan(0.02)
+})
