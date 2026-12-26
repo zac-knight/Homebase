@@ -306,9 +306,11 @@ export default function App() {
 
       {/* The home view is exactly one screen tall on wide windows; the folder panel scrolls inside itself if it must.
           The other views start lower, so their headings have air above them; short windows get less of it. */}
-      <main className={`mx-auto max-w-[1400px] px-5 pb-28 sm:px-8 ${view === 'home' ? 'pt-6 lg:flex lg:h-dvh lg:flex-col lg:pt-4 lg:pb-20' : 'pt-[clamp(2.5rem,9vh,5.5rem)]'}`}>
+      {/* Narrower windows don't use the one-screen layout: there the home view is centred in the space
+          above the dock, and simply starts at the top once it is taller than the window. */}
+      <main className={`mx-auto max-w-[1400px] px-5 pb-28 sm:px-8 ${view === 'home' ? 'flex min-h-dvh flex-col pt-6 lg:h-dvh lg:pt-4 lg:pb-20' : 'pt-[clamp(2.5rem,9vh,5.5rem)]'}`}>
         {view === 'home' && (
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 lg:min-h-0 lg:flex-1">
+          <div className="mx-auto my-auto flex w-full max-w-6xl flex-col gap-6 lg:my-0 lg:min-h-0 lg:flex-1">
             {/* Greeting and search in the middle; recent tabs and the open folder share the row along the bottom. */}
             <div className={`mx-auto flex w-full max-w-3xl flex-col gap-5 lg:flex-1 lg:justify-center lg:transition-[padding] lg:duration-500 motion-reduce:transition-none ${opened.bookmarks || opened.recent ? 'lg:pt-0' : 'lg:pt-[clamp(0px,calc(100dvh_-_31rem),9rem)]'}`}>
             <div className="hero-glow relative isolate flex flex-col items-center gap-2 pt-2 text-center lg:pt-0">
